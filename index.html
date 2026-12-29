@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<!-- page-info -->
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612+Mono:wght@400;600;700&family=Roboto+Condensed:wght@400;500;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="飛行畫面"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<canvas id="names" hidden aria-hidden="true"></canvas>
+<div id="mini" role="button" tabindex="0" aria-label="放大地圖" hidden><canvas id="miniMap"></canvas><canvas id="miniAtt"></canvas></div>
+<canvas id="hud" hidden></canvas>
+<aside id="state" hidden aria-label="飛機狀態"></aside>
+<div id="tip" hidden></div>
+
+<div id="load"><img id="loadPic" alt="" hidden><h1>TW Flight Simulator</h1><p id="loadText">下載程式</p><i><b></b></i><p id="loadMore"></p><button id="loadAgain" class="main" hidden>再試一次</button></div>
+
+<main id="menu" hidden>
+  <header><h1>TW Flight Simulator</h1><div id="top" role="toolbar" aria-label="聲音與畫面"></div></header>
+  <nav id="tabs" role="tablist"></nav>
+  <section id="isle" aria-label="地圖"><canvas id="isleMap" aria-hidden="true"></canvas><div id="islePins"></div></section>
+  <section id="hero"></section>
+  <div id="page"></div>
+</main>
+
+<nav id="bar" hidden aria-label="工具列"></nav>
+<aside id="panel" hidden><header><h2></h2><nav id="pages" role="tablist" hidden></nav><button data-ui="closePanel" aria-label="關閉面板" title="關閉　Esc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header><div></div></aside>
+<section id="goal" hidden></section>
+<section id="bigMap" hidden aria-label="地圖"><canvas></canvas><p id="mapInfo"></p><div><button data-m="in" aria-label="放大">＋</button><button data-m="out" aria-label="縮小">−</button><button data-m="route">全程</button><button data-m="me" id="mapMe">北方朝上</button><button data-m="full">全螢幕</button><button data-m="close" class="main">關閉</button></div></section>
+<section id="views" hidden aria-label="鏡頭"></section>
+<div id="msgs"><section id="advice" role="alert" hidden></section><div id="note" role="status"></div></div>
+<div id="radio" aria-live="polite" hidden></div>
+<div id="veil" hidden><img id="veilPic" alt=""><p id="veilText" role="status"></p><i><b></b></i></div>
+<div id="wait" hidden role="status"><i></i><span id="waitText"></span></div>
+<button id="soundOn" data-ui="soundOn" hidden>點一下，開啟聲音</button>
+<div id="knob" hidden><span></span><button data-ui="less" aria-label="減少">−</button><button data-ui="press">按下</button><button data-ui="more" aria-label="增加">+</button></div>
+<div id="film" hidden><button data-ui="filmPlay">播放</button><input id="filmAt" type="range" min="0" max="1000" value="0" aria-label="重播時間"><button data-ui="filmView">換鏡頭</button><button data-ui="filmEnd">結束重播</button></div>
+<button id="back" data-ui="follow" class="main" hidden>回到飛機</button>
+<div id="shutter" hidden><label>鏡頭<input id="photoFov" type="range" min="8" max="90" value="50"></label><label>時間<input id="photoHour" type="range" min="0" max="23.9" step="0.1"></label><button data-ui="snap">拍照</button><button data-ui="photoEnd">結束拍照</button></div>
+<div id="touch" hidden>
+  <div id="icons" role="toolbar" aria-label="畫面"></div>
+  <div id="cue" role="status"></div>
+  <div id="stick" role="slider" aria-label="操縱桿"><i></i></div>
+  <div id="thrBar" aria-hidden="true"></div>
+  <div id="pad" role="group" aria-label="推力、舵、襟翼、起落架、煞車"></div>
+</div>
+<section id="sheet" hidden role="dialog"></section>
+<script type="module" src="/src/boot.ts"></script>
+</body>
+</html>
