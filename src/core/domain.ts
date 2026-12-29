@@ -286,6 +286,7 @@ export interface FlightOptions {
   lesson?: any;
   job?: any;
   home?: boolean;
+  /** Waypoints chosen by the player. */ via?: { x: number; z: number; n?: number }[];
 }
 /** `i` is an index into WEATHER; wind in knots, from in degrees. */
 export interface Weather {

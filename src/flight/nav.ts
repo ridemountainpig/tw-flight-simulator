@@ -5,6 +5,7 @@ import { Autopilot } from './physics';
 import type { Terrain } from '../world/terrain';
 import type { Flight } from './physics';
 import type { AircraftType, RunwayEnd } from '../core/domain';
+import type { Waypoint } from './waypoints';
 import type { Sim } from '../main';
 import { tr } from '../core/lang';
 const hyp = Math.hypot;
@@ -143,6 +144,17 @@ function clearIn(terrain: Terrain, a: any, goal: any, next: any, alt: number, li
   return null;
 }
 
+/** One point of the route. `own` is the waypoint of the player it stands for; `auto` marks a bend round the mountains. */
+export interface RoutePoint {
+  name: any;
+  x: any;
+  z: any;
+  alt: any;
+  kind?: string;
+  code?: string;
+  own?: Waypoint;
+  auto?: boolean;
+}
 /** The route being flown and its targets for heading, height and speed. */
 export class Plan {
   to: any;
@@ -154,7 +166,7 @@ export class Plan {
   from: any;
   cruise: number;
   steep: number;
-  points: ({ name: any; x: any; z: any; alt: any } | { name: string; x: any; z: any; alt: any; kind: string })[];
+  points: RoutePoint[];
   origin: any;
   length: number;
   i: any;
@@ -169,7 +181,8 @@ export class Plan {
   from3 = 0;
   /* once on the way down it stays down, unless a mountain or a new level asks for more */ overAt = -99;
   topped = false;
-  /* has been at its cruising level: from then on over() keeps it clear of the mountains */ low = 200; /* ground at the lowest place passed so far */
+  /* has been at its cruising level: from then on over() keeps it clear of the mountains */ peak = 0;
+  /* highest ground along the way */ low = 200; /* ground at the lowest place passed so far */
   constructor(terrain: Terrain, type: AircraftType, from, dep: RunwayEnd, to, arr, via = [], here = null) {
     Object.assign(this, { terrain, type, from, dep, to, arr, i: 0, active: true, phase: 'taxi', done: false });
     const small = type.prop || type.heli,
@@ -228,7 +241,7 @@ export class Plan {
       ceil = type.ceiling * FT,
       dist = hyp(goal[0] - start[0], goal[1] - start[1]),
       high = small ? 2900 : ceil,
-      stops = [start, ...via.map((v) => [v.x, v.z, v.name]), goal],
+      stops: any[] = [start, ...via.map((v) => [v.x, v.z, v.name, v.code && v]), goal],
       lowest = pre.length ? Math.max(alt(19000 * k) + 120, highest(terrain, goal, IF) + 300) : alt(19000 * k) - 60;
     {
       const out = clearIn(terrain, stops[stops.length - 2], goal, pre[1]?.[1] ?? (pre.length ? IF : FAF), lowest, high - 500);
@@ -241,13 +254,19 @@ export class Plan {
           ...(highest(terrain, stops[i], q) > high - 500 ? around(terrain, stops[i], q, high - 500) : []),
           ...(i < named ? [q] : []),
         ]);
-    let top = 0;
+    let top = 0,
+      way = dist;
     const chain = [start, ...bends, goal];
+    if (via.some((v) => v.code)) {
+      way = 0; /* a route the player drew can be much longer than the straight line */
+      for (let i = 1; i < chain.length; i++) way += hyp(chain[i][0] - chain[i - 1][0], chain[i][1] - chain[i - 1][1]);
+    }
     for (let i = 0; i < chain.length - 1; i++) top = Math.max(top, highest(terrain, chain[i], chain[i + 1]));
+    this.peak = top;
     this.cruise =
       Math.round(
         clamp(
-          Math.max(top + 450, dist * (small ? 0.02 : type.turbo ? 0.025 : 0.034)),
+          Math.max(top + 450, way * (small ? 0.02 : type.turbo ? 0.025 : 0.034)),
           small ? 760 : 1520,
           Math.min(ceil * 0.9, small ? 2900 : 11300),
         ) / 304.8,
@@ -257,7 +276,7 @@ export class Plan {
     const p = (t) => t.icao.slice(2);
     this.points = [
       ...(D ? [{ name: `${p(from)}${dep.name.replace(/\D/g, '')}D`, x: D[0], z: D[1], alt: null }] : []),
-      ...bends.map((q, n) => ({ name: q[2] ?? `WPT${n + 1}`, x: q[0], z: q[1], alt: null })),
+      ...bends.map((q, n) => ({ name: q[2] ?? `WPT${n + 1}`, code: q[3]?.code, own: q[3], auto: !q[2], x: q[0], z: q[1], alt: null })),
       ...pre.map(([n, q]) => ({
         name: `${p(to)}${n}`,
         x: q[0],
@@ -279,6 +298,20 @@ export class Plan {
   }
   get next() {
     return this.points[this.i];
+  }
+  /** The points chosen by the player that are still ahead. */
+  get own(): Waypoint[] {
+    return this.points.slice(this.i).flatMap((p) => ((p as any).own ? [(p as any).own] : []));
+  }
+  /** The legs, by the number of the point they end at, whose mountains are higher than this aircraft can safely cross. */
+  walls(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < this.points.length; i++) {
+      const q = this.points[i];
+      if (highest(this.terrain, this.prevOf(i), [q.x, q.z], 1200) + 330 > this.cruise) out.push(i);
+      if (q.alt != null) break;
+    }
+    return out;
   }
   prevOf(i: number) {
     return i ? [this.points[i - 1].x, this.points[i - 1].z] : this.origin;

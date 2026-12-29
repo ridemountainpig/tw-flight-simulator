@@ -41,7 +41,7 @@ export const steer = (sim: Sim) => {
   if (!q) return null;
   const dx = q.x - f.p[0],
     dz = q.z - f.p[2];
-  return { name: q.name, d: hyp(dx, dz), h: Math.atan2(dx, -dz) };
+  return { name: (q as any).code ?? q.name, d: hyp(dx, dz), h: Math.atan2(dx, -dz) };
 };
 
 /** Drawn in true degrees, so the flight path marker sits on the place the aircraft is going to. */

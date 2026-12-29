@@ -26,6 +26,8 @@ import { Mission } from './play/events';
 import { UI } from './ui/ui';
 import { Hud } from './ui/hud';
 import { BigMap } from './ui/bigmap';
+import { Planner } from './ui/planner';
+import { fuelFor, named, readMarks, type Waypoint } from './flight/waypoints';
 import { Names, locate } from './ui/names';
 import { Advisor } from './ui/advice';
 import { Tutor } from './play/tutor';
@@ -113,6 +115,7 @@ export class Sim {
   pilot: Pilot;
   hud: Hud;
   bigMap: BigMap;
+  planner: Planner;
   names: Names;
   advice: Advisor;
   tutor: Tutor;
@@ -270,6 +273,7 @@ export class Sim {
     this.pilot = new Pilot(this);
     this.hud = new Hud(this);
     this.bigMap = new BigMap(this);
+    this.planner = new Planner(this);
     this.names = new Names(this, $('names'));
     this.advice = new Advisor(this, $('advice'));
     this.tutor = new Tutor(this);
@@ -919,7 +923,18 @@ export class Sim {
         this.dest = d;
         this.arr = this.dep;
       }
-      this.planDefault(o.start);
+      const via = air || o.lesson || o.job || o.challenge ? [] : named(readMarks(o.via));
+      if (via.length && !this.dest) {
+        this.dest = d;
+        this.arr = this.dep;
+      }
+      this.planDefault(o.start, via);
+      if (this.plan && via.length)
+        /* a long way round needs more than the usual fuel */ f.fuel = clamp(
+          Math.max(f.fuel, fuelFor(T, this.plan.length) * 1.5),
+          0,
+          Math.max(f.fuel, Math.min(T.fuelMax, T.maxTake - T.empty - f.payload)),
+        );
       if (this.plan && !air) {
         this.ap.plan = this.plan;
         this.ap.sel.alt = this.plan.cruise;
@@ -996,21 +1011,26 @@ export class Sim {
       6000,
     );
   }
-  planDefault(start?: string) {
+  planDefault(start?: string, via: Waypoint[] = []) {
     if (this.plan?.active && start === undefined) return;
     this.plan = null;
     if (!this.dest || !this.arr) return;
-    if (this.dest === this.airport?.d && !this.tour && !['ils', 'final', 'divert', 'circuit'].includes(start)) return;
-    const P = (this.plan = new Plan(
+    if (this.dest === this.airport?.d && !this.tour && !via.length && !['ils', 'final', 'divert', 'circuit'].includes(start)) return;
+    this.plan = this.planFor(start, via);
+    this.ap.plan = this.plan;
+  }
+  /** Works out a route without flying it yet. */
+  planFor(start: string, via: Waypoint[] = [], dest = this.dest, arr = this.arr) {
+    const P = new Plan(
       this.terrain,
       this.f.type,
-      this.airport.d,
+      this.airport?.d ?? dest,
       ['ils', 'final', 'cruise', 'air', 'divert'].includes(start) ? null : this.dep,
-      this.dest,
-      this.arr,
-      this.tour?.filter((p) => !p.seen),
+      dest,
+      arr,
+      this.tour?.filter((p) => !p.seen) ?? via,
       start === 'divert' ? [this.f.p[0], this.f.p[2], this.f.altitude] : null,
-    ));
+    );
     if (['ils', 'final'].includes(start)) {
       P.points = P.points.slice(-2);
       P.origin = [this.f.p[0], this.f.p[2]];
@@ -1018,7 +1038,54 @@ export class Sim {
       P.from2 = 0;
       P.phase = 'approach';
     }
-    this.ap.plan = P;
+    return P;
+  }
+  /** Why the waypoints cannot be changed now, or nothing when they can. */
+  get fixedRoute(): string {
+    if (this.lesson || this.challenge || this.mission || this.job || this.drill.on) return tr('這個活動的航路是固定的');
+    if (['landed', 'taxiin'].includes(this.atc.state)) return tr('已經降落，不能再改航點');
+    if (!this.f.onGround && (this.plan?.phase === 'approach' || this.ap.appr)) return tr('已經開始進場，不能再改航點');
+    return '';
+  }
+  /** The route with these waypoints, from the stand or from where the aircraft is now. It is not flown until reroute(). */
+  async draft(via: Waypoint[]) {
+    const f = this.f;
+    let dest = this.dest,
+      arr = this.arr;
+    if (!dest || !arr) {
+      if (!via.length) return null;
+      dest = await airportData(this.opt.from); /* a local flight ends where it began */
+      arr = this.dep?.airport === dest.icao ? this.dep : this.active(dest);
+    }
+    if (f.onGround && !via.length && dest === this.airport?.d) return null;
+    const P = this.planFor(f.onGround ? 'stand' : 'divert', via, dest, arr),
+      was = this.plan;
+    /* in the air the present level is kept, unless the new way needs a higher one */ if (was && !f.onGround)
+      P.cruise = Math.max(was.cruise, Math.min(P.cruise, Math.ceil((P.peak + 450) / 304.8) * 304.8));
+    return P;
+  }
+  /** Flies a route that draft() worked out. */
+  reroute(P: Plan | null) {
+    const ap = this.ap,
+      had = !!this.plan;
+    this.plan = ap.plan = P;
+    if (P) {
+      this.dest = P.to;
+      this.arr = P.arr;
+    }
+    if (this.f.onGround) {
+      ap.sel.alt = P ? P.cruise : 1524;
+      if (!P) {
+        ap.lat = 'HDG';
+        ap.sel.hdg = this.dep.h;
+        this.dest = this.arr = null;
+      } else if (!had) {
+        ap.lat = 'NAV';
+        ap.managed = true;
+        ap.vert = 'CLB';
+      }
+    } else if (P && ap.on && !ap.appr) ap.lat = 'NAV';
+    this.ui.sync();
   }
   /** Whether the automatic crew can take over: a flight without a destination is flown once round the airport. */
   get flyable() {
@@ -1495,6 +1562,7 @@ export class Sim {
         this.ui.open,
         this.ui.sheetOpen,
         this.bigMap?.open,
+        this.planner?.open,
         this.cams.view,
         document.getElementById('note')?.textContent,
         document.getElementById('note')?.classList.contains('on'),
@@ -1751,6 +1819,7 @@ export class Sim {
       if (this.mode === 'menu') return this.ui.menuKey(e);
       if (this.mode !== 'fly' || e.metaKey || e.altKey || typing(e)) return;
       if (e.code === 'Escape') {
+        if (this.planner.open) return this.planner.close();
         if (this.bigMap.open) return this.bigMap.toggle(false);
         this.ui.escape();
         return;
