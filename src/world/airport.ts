@@ -297,20 +297,42 @@ function prepare(d: AirportData): AirportData {
     const ids = t.p.map(node);
     if (!t.closed) for (let i = 0; i < ids.length - 1; i++) link(ids[i], ids[i + 1], t.ref || '', t.w, 'taxi');
   }
-  // Join loose ends that stop just short of another taxiway.
+  // Join loose ends that stop at or just short of the middle of another taxiway: that one is cut there, so that the way goes on from the junction itself.
   const segs = [];
   nodes.forEach((n, i) => n.e.forEach((e) => e.to > i && segs.push([i, e.to, e])));
-  nodes.forEach((n, i) => {
-    if (n.e.length !== 1) return;
+  const cut = (s, m: number) => {
+    const [a, b, e] = s;
+    nodes[a].e = nodes[a].e.filter((q) => q.to !== b);
+    nodes[b].e = nodes[b].e.filter((q) => q.to !== a);
+    link(a, m, e.ref, e.w, 'taxi');
+    link(m, b, e.ref, e.w, 'taxi');
+    s[1] = m;
+    segs.push([m, b, e]);
+  };
+  for (let i = 0, count = nodes.length; i < count; i++) {
+    const n = nodes[i];
+    if (n.e.length !== 1) continue;
     let best = null;
     for (const s of segs) {
       if (s[0] === i || s[1] === i) continue;
       const k = nearest(n.p, nodes[s[0]].p, nodes[s[1]].p);
       if (k.d < 30 && (!best || k.d < best.d)) best = { ...k, s };
     }
-    if (best) link(i, best.t < 0.5 ? best.s[0] : best.s[1], n.e[0].ref, n.e[0].w, 'taxi');
-  });
+    if (!best) continue;
+    const { ref, w } = n.e[0],
+      off = (k: number) => Math.hypot(nodes[k].p[0] - best.q[0], nodes[k].p[1] - best.q[1]),
+      end = off(best.s[0]) < off(best.s[1]) ? best.s[0] : best.s[1];
+    if (off(end) < 3) link(i, end, ref, w, 'taxi');
+    else if (best.d < 2) cut(best.s, i);
+    else {
+      const m = nodes.length;
+      nodes.push({ p: best.q, e: [] });
+      cut(best.s, m);
+      link(i, m, ref, w, 'taxi');
+    }
+  }
   // Runway centrelines are part of the network, for entering, backtracking and leaving.
+  const onway = new Set<number>();
   for (const r of d.runways) {
     const on = [];
     nodes.forEach((n, i) => {
@@ -325,6 +347,7 @@ function prepare(d: AirportData): AirportData {
       if (s < 100) r.endA = i;
       else r.endB = i;
     }
+    for (const [, i] of on) onway.add(i);
     on.sort((a, b) => a[0] - b[0]);
     for (let i = 0; i < on.length - 1; i++) link(on[i][1], on[i + 1][1], '', r.w, 'runway');
   }
@@ -404,12 +427,13 @@ function prepare(d: AirportData): AirportData {
             x: (q[0] - n.p[0]) / l,
             z: (q[1] - n.p[1]) / l,
             w: e.l * (e.kind === 'runway' ? 7 : e.kind === 'stand' ? 3 : 1),
+            taxi: e.kind === 'taxi',
           });
         }
       });
     }
     const bend = (x: number, z: number, e) => {
-      if (e.l < 1.01 && !e.x && !e.z) return 0;
+      if (e.l < 3.5) return 0; // drawn a step apart, not a corner
       const c = x * e.x + z * e.z;
       return c > 0.2 ? 0 : c > -0.35 ? 25 : c > -0.8 ? 500 : 4000;
     };
@@ -450,7 +474,8 @@ function prepare(d: AirportData): AirportData {
     const relax = (n: number, c: number, by: number, x: number, z: number, any: boolean) => {
       for (let k = nodes[n].first; k < nodes[n].first + nodes[n].e.length; k++) {
         const e = edges[k],
-          v = c + e.w + (any ? 0 : bend(x, z, e));
+          /* going straight over a runway needs a very good reason */ over = !any && e.taxi && edges[by]?.taxi && onway.has(n) ? 900 : 0,
+          v = c + e.w + (any ? 0 : bend(x, z, e)) + over;
         if (v < cost[k]) {
           const u = any ? 1 : Math.min(1, (Math.hypot(e.x, e.z) * e.l) / 20),
             a = x + (e.x - x) * u,

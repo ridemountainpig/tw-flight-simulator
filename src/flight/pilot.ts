@@ -2,6 +2,7 @@
 import { DEG, clamp, angle } from '../core/core';
 import { copilot } from './nav';
 import type { Sim } from '../main';
+import type { Plane } from '../world/traffic';
 import type { Vec } from '../core/domain';
 import { tr } from '../core/lang';
 const STARTS = [tr('啟動 2 號發動機'), tr('啟動 1 號發動機')]; // a turboprop starts its engines one list at a time
@@ -30,6 +31,8 @@ export class Pilot {
   held: boolean;
   rolling: boolean;
   up: any;
+  peek = 0;
+  near: { left: number; o: Plane } = null;
   constructor(sim: Sim) {
     this.sim = sim;
     this.full = false;
@@ -173,14 +176,23 @@ export class Pilot {
       q++;
     }
     let v = Math.min(fast, bend > 0.12 || Math.abs(e) > 0.25 ? (T.heli ? 3 : 4.2) : 99, left < 0.4 ? 0 : 0.35 + left * 0.12);
-    if (this.sim.traffic?.ahead({ heading: f.heading, p: f.p, type: T, gs: f.gs }, 25 + f.gs * 5)) {
-      v = 0;
-      this.jam = f.gs < 0.3 ? (this.jam ?? 0) + dt : 0;
-      if (this.jam > 60) {
-        this.jam = 30;
-        this.sim.traffic.unjam(f);
-      }
-    } else this.jam = 0;
+    // the whole body has to pass, wings and tail included, not only what is straight ahead
+    const Q = this.sim.traffic;
+    if (Q && (this.peek -= dt) <= 0) {
+      this.peek = 0.25;
+      this.near = Q.reachOf(pts, 45 + f.gs * 8);
+    }
+    const free = (this.near?.left ?? Infinity) - 16;
+    if (free < Infinity) v = Math.min(v, free < 1 ? 0 : 0.35 + free * 0.12);
+    const o = this.near?.o;
+    this.jam = o && free < 2 && f.gs < 0.3 ? (this.jam ?? 0) + dt : 0;
+    /* nose to nose on one taxiway two aircraft never sort it out by themselves: the other one makes room */
+    /* a queue for the runway takes its time */ const wait = o?.state === 'push' ? 150 : o?.by === 'me' ? 60 : 240;
+    if (this.jam > (o?.gs < 0.2 && Math.cos(o.heading - f.heading) < -0.3 ? 20 : wait)) {
+      this.jam = 0;
+      this.near = null;
+      Q.drop(o);
+    }
     this.speed(dt, v);
     return left;
   }

@@ -1550,6 +1550,7 @@ export class Sim {
   }
   onPushed() {
     this.atc.state = 'pushed';
+    this.atc.taxiOut();
   }
   closeDoors() {
     this.sys.doors = 0;
@@ -1607,7 +1608,7 @@ export class Sim {
       this.plan.phase = 'climb';
     }
   }
-  /** The crew flies the whole trip by itself: no arrows, frames, tips or advice. A lesson or a fault still explains itself. */
+  /** The crew flies the whole trip by itself: no frames, tips or advice, only the line it taxis along. A lesson or a fault still explains itself. */
   get quiet() {
     return this.pilot.alone && !this.lesson && !this.drill.on;
   }
@@ -2342,7 +2343,7 @@ export class Sim {
     this.traffic.update(eye, this.delta);
     if (this.mode === 'fly') this.ground.update(eye, this.delta);
     this.mission?.draw(eye);
-    this.guide.update(eye, this.set.guide && !this.quiet && f.onGround && !this.ui.replaying);
+    this.guide.update(eye, this.set.guide && !this.pilot.rest && f.onGround && !this.ui.replaying);
     this.puffs.update(eye, this.delta, this.windAt([eye.x, eye.y, eye.z], true), E.day);
     const L = this.mode === 'menu' ? { nav: 1, beacon: 0, strobe: 0, landing: 0 } : this.sys.dc ? this.sys.lights : {},
       inside = cam.cabin && !this.ui.replaying,

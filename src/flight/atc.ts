@@ -209,20 +209,104 @@ export class ATC {
       d = sim.airport?.d,
       f = sim.f;
     if (!d) return null;
-    const from =
-      sim.stand && hyp(sim.stand.p[0] - f.p[0], sim.stand.p[1] - f.p[2]) < 60
-        ? sim.stand.node
-        : d.closest(f.p[0] + Math.sin(f.heading) * 12, f.p[2] - Math.cos(f.heading) * 12, (n) => {
-            const x = n.p[0] - f.p[0],
-              z = n.p[1] - f.p[2],
-              l = hyp(x, z) || 1;
-            return l < 9 || (x * Math.sin(f.heading) - z * Math.cos(f.heading)) / l > 0.1;
-          });
-    if (from < 0) return null;
-    let ids = d.route(from, target);
-    if (!ids) return null;
-    const pts = ids.map((i: number) => [...d.nodes[i].p]);
-    return { kind, path: ids, names: d.names(ids), pts };
+    const parked = sim.stand && hyp(sim.stand.p[0] - f.p[0], sim.stand.p[1] - f.p[2]) < Math.max(25, f.type.noseTip + 10);
+    if (parked) {
+      const ids = d.route(sim.stand.node, target);
+      return ids && { kind, path: ids, names: d.names(ids), pts: ids.map((i: number) => [...d.nodes[i].p]) };
+    }
+    // out on the taxiways: on along the one it stands on, the way the nose points
+    const at = this.standsOn();
+    if (!at) return null;
+    for (const [to, from] of [
+      [at.ahead, at.behind],
+      [at.behind, at.ahead],
+    ]) {
+      const a = d.nodes[from].p,
+        b = d.nodes[to].p,
+        l = hyp(b[0] - a[0], b[1] - a[1]) || 1,
+        ids = d.route(to, target, [(b[0] - a[0]) / l, (b[1] - a[1]) / l]);
+      if (!ids) continue;
+      const first = d.names([from, to]),
+        names = d.names(ids);
+      return {
+        kind,
+        path: ids,
+        names: first[0] && first[0] !== names[0] ? [...first, ...names] : names,
+        pts: [[f.p[0], f.p[2]], ...(at.off > 6 ? [at.q] : []), ...ids.map((i: number) => [...d.nodes[i].p])],
+      };
+    }
+    return null;
+  }
+  /** The piece of taxiway or runway under the aircraft, and which of its ends lies ahead. */
+  private standsOn() {
+    const f = this.sim.f,
+      d = this.sim.airport.d,
+      u = [Math.sin(f.heading), -Math.cos(f.heading)];
+    let best: { ahead: number; behind: number; q: number[]; off: number } = null,
+      m = Infinity;
+    d.nodes.forEach((n, i) => {
+      for (const e of n.e) {
+        if (e.to < i || e.kind === 'stand') continue;
+        const o = d.nodes[e.to].p,
+          x = o[0] - n.p[0],
+          z = o[1] - n.p[1],
+          l = hyp(x, z) || 1,
+          c = (x * u[0] + z * u[1]) / l,
+          t = Math.min(1, Math.max(0, ((f.p[0] - n.p[0]) * x + (f.p[2] - n.p[1]) * z) / l / l)),
+          q = [n.p[0] + x * t, n.p[1] + z * t],
+          off = hyp(q[0] - f.p[0], q[1] - f.p[2]),
+          /* at a junction, the one that runs the way the nose points */ cost = off + (1 - Math.abs(c)) * 25;
+        if (cost < m) {
+          m = cost;
+          best = { ahead: c >= 0 ? e.to : i, behind: c >= 0 ? i : e.to, q, off };
+        }
+      }
+    });
+    return best;
+  }
+  /** Metres from the aircraft to the nearest point of the guidance line. */
+  private strayed(pts: number[][]) {
+    const f = this.sim.f;
+    let m = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1],
+        x = pts[i][0] - a[0],
+        z = pts[i][1] - a[1],
+        t = Math.min(1, Math.max(0, ((f.p[0] - a[0]) * x + (f.p[2] - a[1]) * z) / (x * x + z * z || 1)));
+      m = Math.min(m, hyp(f.p[0] - a[0] - x * t, f.p[2] - a[1] - z * t));
+    }
+    return m;
+  }
+  private astray = 0;
+  private looked = 0;
+  /** Keeps the guidance line on the ground whenever there is somewhere to taxi to: it does not wait for the radio, and it is drawn again when the aircraft goes another way. */
+  private guideLine(dt: number) {
+    const s = this.sim,
+      f = s.f,
+      r = s.route;
+    if (!f.onGround || s.ground.push || !s.airport || s.pilot.rest || f.crashed) return;
+    this.looked -= dt;
+    if (this.looked > 0) return;
+    this.looked = 0.5;
+    const in_ = this.state === 'landed' || this.state === 'taxiin';
+    if (in_ && !r?.end) {
+      if (f.gs < 30) {
+        this.taxiIn();
+        this.looked = 2;
+      }
+      return;
+    }
+    if (!in_ && !r && s.dep && ['pushed', 'parked', 'taxi'].includes(this.state) && f.gs > 1 && !this.onRunway) {
+      this.taxiOut();
+      this.looked = 2;
+      return;
+    }
+    if (!r?.pts || r.kind === 'line' || f.gs < 1 || (in_ ? r.kind !== 'in' : r.kind !== 'out')) return void (this.astray = 0);
+    this.astray = this.strayed(r.pts) > 35 ? this.astray + 0.5 : 0;
+    if (this.astray < 1.5) return;
+    this.astray = 0;
+    this.looked = 3;
+    if (in_ ? this.taxiIn() : this.taxiOut()) s.hint(tr('你離開了原本的路線，藍色箭頭已經重新規劃'));
   }
   /** Pushed back, the aircraft faces the way it was pushed for: it goes on along that one, and never turns round between the stands. */
   pushedTo(end: RunwayEnd) {
@@ -316,7 +400,9 @@ export class ATC {
       const e = d.ends
         .filter((q) => q.runway === on.r)
         .sort((a, b) => Math.abs(angle(a.h - sim.f.heading)) - Math.abs(angle(b.h - sim.f.heading)))[0];
-      const out = sim.traffic.turnOff(e, [sim.f.p[0] - e.f.dx * 25, sim.f.p[2] - e.f.dz * 25], s);
+      /* while still fast, only the exits that it can slow down for */ const need = Math.max(0, sim.f.gs ** 2 - 200) / 2.5 - 25,
+        from = (m: number) => sim.traffic.turnOff(e, [sim.f.p[0] + e.f.dx * m, sim.f.p[2] + e.f.dz * m] as any, s),
+        out = from(need) ?? from(-25);
       if (out)
         r = {
           kind: 'in',
@@ -641,6 +727,13 @@ export class ATC {
       s.route = null;
       s.stand = null;
     }
+    if (!f.onGround && f.agl > 30 && ['landed', 'taxiin'].includes(this.state)) {
+      /* off again after touching down: the way in from the next landing is another one */
+      this.state = 'enroute';
+      s.guide.set(null);
+      s.route = s.taxi = null;
+    }
+    this.guideLine(dt);
     if (!f.onGround && this.state === 'taxiin' && !(f.type.heli && f.agl < 15)) this.state = 'enroute';
     if (f.onGround && ['approach', 'cleared', 'enroute', 'departed'].includes(this.state) && f.gs < 45) {
       this.state = 'landed';
