@@ -92,6 +92,9 @@ export function languagePages(): Plugin {
     generateBundle: {
       order: 'post',
       handler(_, bundle) {
+        // The licences ask for their text to go along with every copy, and the built site is one. The mark at the start tells browsers it is UTF-8.
+        const notices = fs.readFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), 'utf8');
+        this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: `\uFEFF${notices}` });
         const made = bundle['index.html'];
         if (made?.type !== 'asset') throw new Error('Vite made no index.html');
         const html = String(made.source);
