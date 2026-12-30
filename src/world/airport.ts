@@ -24,6 +24,7 @@ import {
 } from '../core/core';
 import * as S from '../render/shaders';
 import { getJson } from '../core/net';
+import { TREE_TOP } from './terrain';
 import { VEHICLES } from './vehicles';
 import { FRAMES } from '../aircraft/airframe-data';
 import type { AircraftType, AirportData, AirportInfo, Frame, Stand, Vec } from '../core/domain';
@@ -758,6 +759,24 @@ export class Airport {
     return this.look(this.own, x, z);
   }
 
+  /**
+   * How tall a tree may stand on ground that is y high. The runway strip stays clear, and beyond each end trees stay under the approach surface:
+   * from 60 m out it rises 1:50 and widens 15 % to each side, for 3 km. A hill that reaches the surface by itself keeps low bushes.
+   */
+  headroom(x: number, z: number, y: number) {
+    let room = Infinity;
+    for (const e of this.d.ends) {
+      const dx = x - e.x,
+        dz = z - e.z,
+        out = -(dx * e.f.dx + dz * e.f.dz) - 60,
+        side = Math.abs(dz * e.f.dx - dx * e.f.dz);
+      if (out < -60 - e.len / 2 || out > 3000 || side > 140 + Math.max(0, out) * 0.15) continue;
+      const h = out < 0 ? 0 : e.elevation + out / 50 - y;
+      room = Math.min(room, h >= 3 ? h : out < 1000 ? 0 : 3);
+    }
+    return room;
+  }
+
   /** Roads that lie side by side a car park's width apart, on the town side: the lanes of a car park. */
   aisles() {
     const d = this.d,
@@ -1381,17 +1400,11 @@ export class Airport {
         }
         if (!ok || !near || this.bays.some((b) => Math.abs(b[0] - x) < 3.6 && Math.abs(b[1] - z) < 3.6)) continue;
         const k = 0.75 + rnd() * 0.5,
-          warm = rnd();
-        at_.push([
-          x + d.c[0],
-          this.y(x, z) - 0.1,
-          z + d.c[1],
-          5.2 + rnd() * 3.4,
-          (0.032 + 0.022 * warm) * k,
-          (0.062 + 0.012 * warm) * k,
-          0.016 * k,
-          rnd(),
-        ]);
+          warm = rnd(),
+          y = this.y(x, z) - 0.1,
+          size = Math.min(5.2 + rnd() * 3.4, this.headroom(x + d.c[0], z + d.c[1], y) / TREE_TOP);
+        if (!size) continue;
+        at_.push([x + d.c[0], y, z + d.c[1], size, (0.032 + 0.022 * warm) * k, (0.062 + 0.012 * warm) * k, 0.016 * k, rnd()]);
       }
       this.t.setGrove(at_);
     }

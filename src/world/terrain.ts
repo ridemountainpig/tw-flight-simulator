@@ -60,6 +60,9 @@ const pixels = (im: ImageBitmap, w = im.width, h = im.height) => {
   return pen.getImageData(0, 0, w, h).data;
 };
 
+/** The tallest a drawn tree gets for its size: the top of its crown times the most the vertex shader stretches it. */
+export const TREE_TOP = 1.15;
+
 /** Loads, builds and draws the tiles, and answers how high the ground is. */
 export class Terrain {
   small: boolean;
@@ -76,6 +79,8 @@ export class Terrain {
   frame: number;
   queue: any[];
   keepOut: (x: number, z: number) => boolean;
+  /** How tall a tree may be on ground that is y high, 0 for none at all. */
+  headroom: (x: number, z: number, y: number) => number;
   grids: {
     256: THREE.BufferGeometry<THREE.NormalBufferAttributes>;
     128: THREE.BufferGeometry<THREE.NormalBufferAttributes>;
@@ -211,6 +216,7 @@ export class Terrain {
     this.frame = 0;
     this.queue = [];
     this.keepOut = () => false;
+    this.headroom = () => Infinity;
     this.grids = { 256: this.grid(256), 128: this.grid(128), 64: this.grid(64) };
     this.buildTrees();
   }
@@ -1432,8 +1438,11 @@ export class Terrain {
       c[0] = Math.min(c[0], c[1] * 0.92);
       c[2] = Math.min(c[2], c[1] * 0.7);
       const top = Math.max(c[0], c[1], c[2]),
-        g = (0.75 + rnd() * 0.5) * Math.min(1, 0.11 / Math.max(top, 0.001));
-      A.set([x - this.treeAt.x, this.ground(x, z) - 0.3, z - this.treeAt.z, (k === 1 ? 19 : 8) * size], t * 4);
+        g = (0.75 + rnd() * 0.5) * Math.min(1, 0.11 / Math.max(top, 0.001)),
+        y = this.ground(x, z) - 0.3,
+        tall = Math.min((k === 1 ? 19 : 8) * size, this.headroom(x, z, y) / TREE_TOP);
+      if (!tall) continue;
+      A.set([x - this.treeAt.x, y, z - this.treeAt.z, tall], t * 4);
       B.set([c[0] * 0.8 * g + 0.012, c[1] * 0.8 * g + 0.016, c[2] * 0.6 * g + 0.005, turn], t++ * 4);
     }
     this.count[slot] = t - t0;
