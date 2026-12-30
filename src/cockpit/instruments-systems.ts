@@ -215,36 +215,91 @@ export function systemPage(g, sim) {
     W('OXY 1850 PSI', 410, 60, C.green, 15);
   }
   if (P === 'WHEEL') {
-    W('BRAKES °C', 256, 70, C.cyan, 14);
-    const g3 = [
-      [100, 160],
-      [256, 90],
-      [412, 160],
-    ];
-    g3.forEach(([x, y]) => {
-      g.fillStyle = f.gear > 0.95 ? C.green : f.gear < 0.05 ? C.grey : C.red;
-      g.beginPath();
-      g.moveTo(x - 15, y);
-      g.lineTo(x + 15, y);
-      g.lineTo(x, y + 25);
-      g.fill();
+    // each main leg with its own brakes: one, two or three axles
+    const rows = { A350: 2, A380: 2, B787: 2, B777: 3 }[(T.base ?? T.id) as string] ?? 1,
+      down = f.gear > 0.95,
+      moving = !down && f.gear > 0.05,
+      leg = (x: number, y: number) => {
+        g.lineWidth = 2;
+        for (const e of [-9, 9]) {
+          g.fillStyle = g.strokeStyle = down ? C.green : moving ? C.red : C.grey;
+          g.beginPath();
+          g.moveTo(x + e - 8, y);
+          g.lineTo(x + e + 8, y);
+          g.lineTo(x + e, y + 16);
+          g.closePath();
+          down || moving ? g.fill() : g.stroke();
+        }
+        // doors, open while the leg travels
+        g.strokeStyle = moving ? C.amber : C.green;
+        g.lineWidth = 3;
+        moving ? line(g, x - 26, y - 5, x - 26, y + 14) : line(g, x - 34, y - 5, x - 20, y - 5);
+        moving ? line(g, x + 26, y - 5, x + 26, y + 14) : line(g, x + 20, y - 5, x + 34, y - 5);
+      },
+      legs = T.id === 'A380' ? [62, 178, 334, 450] : [92, 420];
+    leg(256, 62);
+    W('NW STEER', 256, 100, f.powered ? C.green : C.amber, 13);
+    W('°C', 256, 172, C.cyan, 14);
+    W('REL', 256, 192, C.white, 13);
+    const hot = sys.brakeTemp;
+    legs.forEach((x, i) => {
+      leg(x, 116);
+      for (let r = 0; r < rows; r++)
+        for (const e of [-1, 1]) {
+          const bx = x + e * 27,
+            by = 160 + r * (rows > 2 ? 44 : 54),
+            // no two brakes are ever at quite the same temperature
+            t = Math.max(0, Math.round((hot * (1 + 0.05 * Math.sin(i * 2.1 + r * 1.7 + e))) / 5) * 5),
+            c = t > 300 ? C.amber : C.green;
+          g.strokeStyle = hot > 300 && t >= hot ? C.amber : hot > 100 && t >= hot ? C.green : C.white;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(bx, by + 6, 21, Math.PI * 1.18, Math.PI * 1.82);
+          g.stroke();
+          g.beginPath();
+          g.arc(bx, by + 4, 21, Math.PI * 0.18, Math.PI * 0.82);
+          g.stroke();
+          W(t, bx, by, c, 16);
+          W(String(i * rows * 2 + r * 2 + (e > 0 ? 2 : 1)), bx, by + 16, C.white, 11);
+        }
+      g.strokeStyle = C.grey;
+      g.lineWidth = 2;
+      line(g, x, 146, x, 160 + (rows - 1) * (rows > 2 ? 44 : 54) + 14);
     });
-    for (const x of [70, 130, 382, 442]) {
-      const t = Math.round(sys.brakeTemp / 5) * 5;
-      W(t, x, 230, t > 300 ? C.amber : C.green, 18);
+    const c = f.controls,
+      ok_ = f.powered;
+    W('A/SKID', 256, 124, C.green, 13);
+    if (c.auto) W(`AUTO BRK ${['', 'LO', 'MED', 'MAX'][c.auto]}`, 256, 324, C.green, 15);
+    // pressure at the brakes and in the accumulator
+    for (const [x, v, t] of [
+      [215, c.park ? 0.7 : c.brake, 'BRAKES'],
+      [297, ok_ || c.park ? 0.92 : 0.6, 'ACCU'],
+    ] as [number, number, string][]) {
+      const A = (q: number) => Math.PI * (1.08 + 0.84 * q),
+        y = 272;
+      g.lineWidth = 3;
       g.strokeStyle = C.white;
       g.beginPath();
-      g.arc(x, 252, 14, Math.PI, 0);
+      g.arc(x, y, 26, A(0), A(0.78));
       g.stroke();
-      W('210', x, 282, C.green, 14);
-    }
-    if (f.controls.auto) W(`AUTO BRK ${['', 'LO', 'MED', 'MAX'][f.controls.auto]}`, 256, 220, C.green, 18);
-    W('SPOILERS', 256, 330);
-    for (let i = 0; i < 10; i++) {
-      const x = 56 + i * 44;
+      g.strokeStyle = C.amber;
+      g.beginPath();
+      g.arc(x, y, 26, A(0.8), A(1));
+      g.stroke();
       g.strokeStyle = C.green;
-      f.spoil > 0.05 ? line(g, x, 372, x, 350, x - 5, 356) : line(g, x - 7, 372, x + 7, 372);
-      W(String(i < 5 ? 5 - i : i - 4), x, 386, C.green, 13);
+      line(g, x, y, x + Math.cos(A(v * 0.8)) * 25, y + Math.sin(A(v * 0.8)) * 25);
+      W(t, x, y + 14, C.white, 12);
+      W(Math.round(v * 33) * 100, x, y + 30, C.green, 13);
+    }
+    W('PSI', 256, 246, C.cyan, 12);
+    W('SPLRS', 256, 352);
+    g.lineWidth = 3;
+    for (let i = 0; i < 10; i++) {
+      const x = i < 5 ? 34 + i * 38 : 326 + (i - 5) * 38,
+        up = f.spoil > 0.05;
+      g.strokeStyle = f.powered ? C.green : C.amber;
+      up ? line(g, x, 398, x, 374, x - 6, 381, x, 374, x + 6, 381) : line(g, x - 9, 398, x + 9, 398);
+      W(String(i < 5 ? 5 - i : i - 4), x, 414, up ? C.green : C.white, 13);
     }
   }
   if (P === 'F/CTL') {

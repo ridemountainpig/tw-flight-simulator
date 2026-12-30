@@ -1,9 +1,11 @@
 // Light inside the flight deck, rounded shapes and the fittings around the panels.
 import { THREE, V, DEG, Shape, texture, OVER } from '../core/core';
-import { ceiling } from './windows';
+import { ceiling, inward } from './windows';
+import type { Windows } from './windows';
 import type { Cockpit } from './cockpit';
 import { tr } from '../core/lang';
 
+type P3 = number[];
 const GRID0 = [-1.4, -1.35, -1.4],
   CELL = 0.044,
   CELLS = [64, 48, 72];
@@ -476,6 +478,100 @@ const tone = (c, k: number) =>
         .padStart(2, '0'),
     )
     .join('');
+/** What is fixed to the window posts and the glass: assist handles, the balls that show where to sit, the compass card and the heater leads. */
+function posts(pit: Cockpit, X: (v: number) => number, { win, sill, roof, A }: { win: Windows; sill: P3[]; roof: P3[]; A: boolean }) {
+  const B = pit.body,
+    N = inward(sill, roof, win.panes),
+    at = (i: number, t: number, off = 0) =>
+      V(...sill[i])
+        .lerp(V(...roof[i]), t)
+        .addScaledVector(N[i], off),
+    side = win.panes[0].to,
+    wires = new Shape();
+  for (const s of [1, -1]) {
+    // assist handle on the post beside the windscreen, turned towards its pilot
+    const eye = V(X(0.5), 0, 0.05),
+      ends = [0.4, 0.8].map((t) => at(side, t, 0.045)),
+      out = eye.clone().sub(ends[0]).setY(0).normalize(),
+      flip = (v: THREE.Vector3) => [v.x * s, v.y, v.z];
+    pipe(
+      B.look('#24282b', 4),
+      [
+        flip(ends[0]),
+        flip(ends[0].clone().addScaledVector(out, 0.034).lerp(ends[1], 0.04)),
+        flip(ends[0].clone().lerp(ends[1], 0.5).addScaledVector(out, 0.042)),
+        flip(ends[1].clone().addScaledVector(out, 0.034).lerp(ends[0], 0.04)),
+        flip(ends[1]),
+      ],
+      0.0125,
+      { sides: 14, steps: 8 },
+    );
+    for (const e of ends) B.look('#33383c', 0).tube(flip(e), flip(e.clone().addScaledVector(out, 0.008)), 0.021, 0.018, 16);
+    // heater leads and their terminal blocks, printed in the glass of the windscreen
+    const pane = (u: number, v: number) => {
+      const p = V(...sill[0])
+        .lerp(V(...sill[side]), u)
+        .lerp(V(...roof[0]).lerp(V(...roof[side]), u), v)
+        .addScaledVector(N[side], 0.004);
+      return flip(p) as [number, number, number];
+    };
+    wires.look('#93a3ad', 5);
+    for (const v of [0.66, 0.53]) {
+      const lead = (...q: [number, number][]) => {
+        for (let i = 0; i < q.length - 1; i++) wires.tube(pane(...q[i]), pane(...q[i + 1]), 0.00035, 0.00035, 4, false);
+      };
+      lead(
+        [0.92, v + 0.012],
+        [0.8, v + 0.012],
+        [0.8, v + 0.045],
+        [0.735, v + 0.045],
+        [0.735, v - 0.045],
+        [0.8, v - 0.045],
+        [0.8, v - 0.012],
+        [0.92, v - 0.012],
+      );
+      for (let i = 0; i < 7; i++) lead([0.747, v + 0.03 - i * 0.01], [0.788, v + 0.03 - i * 0.01]);
+    }
+  }
+  pit.glassed(wires);
+  // Centre post: the three balls line up when the eyes are where they should be; under them the compass card
+  const c = at(0, 0.47, 0.052),
+    up = V(...roof[0])
+      .sub(V(...sill[0]))
+      .normalize(),
+    lean_ = -Math.atan2(-up.z, up.y) / DEG;
+  if (A) {
+    B.push(c.x, c.y, c.z, 0, lean_ * DEG);
+    round(B.look('#1b1e20', 0), 0.062, 0.02, 0.014, 0, -0.01, 0, 0.005, 2);
+    B.pop();
+    for (const [x, col] of [
+      [0.02, '#c2281b'],
+      [0, '#e8e6df'],
+      [-0.02, '#c2281b'],
+    ] as [number, string][]) {
+      const p = c.clone().addScaledVector(N[0], x ? 0.012 : 0.026);
+      B.push(p.x + x, p.y, p.z);
+      B.look(col, 0)
+        .lathe(
+          Array.from({ length: 9 }, (_, i) => {
+            const a = (i / 8) * Math.PI;
+            return [-Math.cos(a) * 0.0062, Math.sin(a) * 0.0062];
+          }),
+          16,
+        )
+        .pop();
+    }
+  }
+  const q = at(0, 0.3, 0.054),
+    P = pit.panel(54, 36, { x: q.x, y: q.y, z: q.z, t: lean_ }, { bg: '#e9e6da', ppm: 8, frame: false, name: tr('羅盤修正卡') });
+  P.text(27, 5, 'COMPASS DEVIATION', 3.3, '#1b1e20');
+  ['N', '30', '60', 'E', '12', '15'].forEach((t, i) =>
+    P.text(5 + i * 8.8, 13, t, 3.3, '#1b1e20').text(5 + i * 8.8, 19, String((i * 7 + 359) % 3 ? i * 30 + 1 : i * 30), 3.3, '#7a1f16'),
+  );
+  ['S', '21', '24', 'W', '30', '33'].forEach((t, i) =>
+    P.text(5 + i * 8.8, 26, t, 3.3, '#1b1e20').text(5 + i * 8.8, 32, String(180 + i * 30 + ((i * 5) % 3) - 1), 3.3, '#7a1f16'),
+  );
+}
 /** Rows of circuit breakers: collars, buttons and their labels. */
 function breakers(pit: Cockpit, w: number, h: number, place, name: string, rows: number) {
   const P = pit.panel(w, h, place, { bg: pit.bg, ppm: 3.4, name }),
@@ -930,6 +1026,7 @@ export function fittings(pit: Cockpit, X, o) {
       });
     }
   }
+  if (o.win) posts(pit, X, o);
   // Glareshield: padded roll, stitching, de-mist slots
   if (!o.deck) {
     const lip = [

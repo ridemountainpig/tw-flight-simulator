@@ -4,6 +4,7 @@ import { THREE, DEG, clamp, Shape } from '../core/core';
 import * as I from './instruments';
 import * as instrumentsMap from './instruments-map';
 import * as instrumentsSystems from './instruments-systems';
+import { configuration, flightData, limits, profile } from './instruments-airbus';
 import { round } from './cabin';
 import {
   STYLE,
@@ -102,15 +103,8 @@ function wide(pit, X, four: boolean) {
     th = 0.194;
   if (four)
     for (const k of [1, -1]) {
-      scr(mir(k, 290) as any, tw, th, 512, pit.tall(I.pfdAirbus), k > 0 ? 1 : 3);
-      scr(
-        mir(k, 433) as any,
-        tw,
-        th,
-        512,
-        pit.tall(nd, (g, m, w, h) => pit.vsd(g, m, w, h)),
-        k > 0 ? 3 : 7,
-      );
+      scr(mir(k, 290) as any, tw, th, 512, pit.tall(I.pfdAirbus, configuration), k > 0 ? 1 : 3);
+      scr(mir(k, 433) as any, tw, th, 512, pit.tall(nd, profile), k > 0 ? 3 : 7);
       [
         ['PFD', 143, 188],
         ['OIT', 192, 185],
@@ -151,7 +145,7 @@ function wide(pit, X, four: boolean) {
     }
   else
     for (const k of [1, -1]) {
-      scr(713 - ((k * 0.415) / K) * 1000, 0.322, 0.2, 1024, pit.duo(I.pfdAirbus, nd), k > 0 ? 1 : 5);
+      scr(713 - ((k * 0.415) / K) * 1000, 0.322, 0.2, 1024, pit.duo(I.pfdAirbus, nd, [configuration, profile]), k > 0 ? 1 : 5);
       const w = 0.322,
         a = 24 * k,
         cx = k * (0.415 + w / 2 + 0.02 + (Math.cos(24 * DEG) * w) / 2),
@@ -221,9 +215,9 @@ function wide(pit, X, four: boolean) {
       });
     }
     gravity(pit, P, 602, 306);
-    scr(707, tw, th, 512, pit.tall(I.ewd), 4);
+    scr(707, tw, th, 512, pit.tall(I.ewd, limits), 4);
   } else {
-    scr(713, 0.322, 0.2, 1024, pit.duo(I.ewd, instrumentsSystems.systemPage), 5);
+    scr(713, 0.322, 0.2, 1024, pit.duo(I.ewd, instrumentsSystems.systemPage, [limits, flightData]), 5);
     const c = on(P, 552, 172);
     pit.screen(c.x, c.y, c.z - 0.006, 14, 0.056, 0.06, 288, (g, m) => I.standby(g, m), { rate: 5, bezel: '#1b1f22' });
     P.knob(552, 236, 7.4, 'ATT HDG', {
@@ -341,7 +335,7 @@ function wide(pit, X, four: boolean) {
       pit.tall((g, m) => pit.page(g, m, m.sys.mcdu ?? 'F-PLN')),
       10,
     );
-    low(0, 0.148, 0.186, 512, pit.tall(instrumentsSystems.systemPage), 6);
+    low(0, 0.148, 0.186, 512, pit.tall(instrumentsSystems.systemPage, flightData), 6);
     low(
       178,
       0.148,
@@ -532,6 +526,7 @@ function afs(pit, P) {
   P.knob(628, 78, 11, '', {
     ...big,
     turn: turn('selSpd'),
+    collar: true,
     push: () => sim.do('managed'),
     at: () => ap.sel.spd * 0.2,
     tip: '速度：滾輪調整，點一下切換管理速度',
@@ -539,6 +534,7 @@ function afs(pit, P) {
     .knob(674, 78, 12, '', {
       ...big,
       turn: turn('selHdg'),
+      collar: true,
       push: () => sim.do('navMode'),
       at: () => ap.sel.hdg,
       tip: '航向：滾輪調整，點一下切換 NAV 航路導引',
@@ -546,6 +542,7 @@ function afs(pit, P) {
     .knob(750, 77, 11, '', {
       ...big,
       turn: turn('selAlt'),
+      collar: true,
       push: () => sim.do('altMode'),
       at: () => ap.sel.alt * 0.01,
       tip: '高度：滾輪調整，點一下開始爬升或下降',
@@ -621,6 +618,7 @@ function cds(pit, P, m, k: number) {
   P.lcd(m(467), 47, 36, 15, () => (s.std ? 'STD' : `${s.baro}`), { c: '#e9f3ff', size: 9.6 })
     .knob(m(466), 76, 11, '', {
       c: IVORY,
+      collar: true,
       turn: (d) => sim.do('baro', -d),
       push: () => sim.do('std'),
       at: () => s.baro * 0.2,

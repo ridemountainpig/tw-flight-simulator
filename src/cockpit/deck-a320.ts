@@ -116,11 +116,11 @@ export function a320(pit, X) {
   // Centre board
   const C = board(260, 370, 1430, 1192, '中央儀表板');
   C.unit([262, 372, 1428, 1190], { plain: true, z: 0.003 });
-  C.text(474, 420, `B-${pit.type.icao}08`, 9.2)
+  C.text(458, 420, `B-${pit.type.icao}08`, 6)
     .rule(499, 392, 499, 436)
-    .text(546, 420, 'AF-BK', 9.2)
-    .text(474, 396, 'REGISTRATION', 1.9)
-    .text(546, 396, 'SELCAL', 1.9);
+    .text(540, 420, 'AF-BK', 6)
+    .text(458, 396, 'REGISTRATION', 1.9)
+    .text(540, 396, 'SELCAL', 1.9);
   C.plate(486, 456, 50, 50, tone(st.main, 0.9));
   [
     ['VLE', '280/.67'],
