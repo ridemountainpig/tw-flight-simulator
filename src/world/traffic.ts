@@ -18,6 +18,10 @@ import { tr } from '../core/lang';
 const hyp = Math.hypot,
   toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
+type P2 = number[];
+/** An aircraft's outline at one place along a way, `d` metres from now. */
+type Spot = { A: P2[][]; x: number; z: number; h: number; d: number };
+
 /** One vehicle or person that can be put anywhere. */
 export class Prop {
   t: Terrain;
@@ -822,6 +826,126 @@ export class Traffic {
   open_(k: Stand) {
     return !this.taken.has(k) && k !== this.sim.stand && k !== this.sim.goalStand;
   }
+  /** Seconds the person's own aircraft has been standing still. */
+  idle = 0;
+  private scan = 0;
+  private lane: { pts: P2[]; F: Spot[] } = null;
+  private own: { at: number; L: Spot[]; to?: Stand; end?: RunwayEnd; pts?: P2[] } = { at: -1, L: [] };
+  /** The person's own aircraft along a way over the ground: the main wheels trail behind, so the tail cuts the corners. */
+  private sweep(pts: P2[]): Spot[] {
+    if (this.lane?.pts === pts) return this.lane.F;
+    const T = this.sim.f.type,
+      L = Math.abs(T.wheelBase || 3) * 0.8,
+      W = new Line(pts, 1),
+      F: Spot[] = [];
+    let [x, z] = W.at(0);
+    const q = W.at(4),
+      u = hyp(q[0] - x, q[1] - z) || 1;
+    let tx = x - ((q[0] - x) / u) * L,
+      tz = z - ((q[1] - z) / u) * L;
+    for (let s = 0; s <= W.length; s++) {
+      [x, z] = W.at(s);
+      const l = hyp(x - tx, z - tz) || 1;
+      tx = x - ((x - tx) / l) * L;
+      tz = z - ((z - tz) / l) * L;
+      if (s % 5) continue;
+      const h = Math.atan2(x - tx, tz - z);
+      F.push({ A: outline(T, x, z, h), x, z, h, d: s });
+    }
+    this.lane = { pts, F };
+    return F;
+  }
+  /** Where the person's own aircraft is still going to be: along its taxi route, or, on the approach, along the one it will most likely get. */
+  person(): Spot[] {
+    const sim = this.sim,
+      f = sim.f,
+      now = sim.time ?? 0,
+      O = this.own;
+    if (!sim.live || sim.mode !== 'fly' || !this.d || this.d !== sim.airport?.d) return [];
+    if (now - O.at < 0.4 && now >= O.at) return O.L;
+    O.at = now;
+    O.L = [];
+    if (f.onGround) {
+      const r = sim.route,
+        pts = r?.kind === 'line' ? r.full : r?.pts;
+      if (!pts || pts.length < 2 || sim.ground.push) return O.L;
+      const F = this.sweep(pts);
+      let k = 0,
+        m = Infinity;
+      F.forEach((q, i) => {
+        const l = hyp(q.x - f.p[0], q.z - f.p[2]);
+        if (l < m) {
+          m = l;
+          k = i;
+        }
+      });
+      if (m > 50) return O.L;
+      const from = F[k]?.d ?? 0,
+        far = this.idle > 25 ? 60 : Infinity;
+      /* someone who has stopped for a longer time does not keep everybody else waiting */ O.L = F.slice(k)
+        .map((q) => ({ ...q, d: q.d - from }))
+        .filter((q) => q.d < far);
+    } else {
+      const e = sim.arr;
+      if (!e || e.airport !== this.d.icao || !['approach', 'cleared'].includes(sim.atc.state) || f.type.skids) return O.L;
+      const far = hyp(e.x - f.p[0], e.z - f.p[2]);
+      if (far > 16000) return O.L;
+      if (!sim.goalStand || !this.d.stands.includes(sim.goalStand)) sim.goalStand = sim.atc.pickStand(this.d);
+      if (O.to !== sim.goalStand || O.end !== e) {
+        O.to = sim.goalStand;
+        O.end = e;
+        O.pts = this.turnOff(e, at(e.f, Math.min(1000, e.len * 0.5)) as any, O.to)?.track.p ?? null;
+      }
+      if (O.pts) O.L = this.sweep(O.pts).map((q) => ({ ...q, d: q.d + 300 + far / 11 }));
+    }
+    return O.L;
+  }
+  /** How far the person's aircraft can follow this way before it comes too close to another one that is moving about, and which one that is. */
+  reachOf(pts: P2[], reach: number): { left: number; o: Plane } {
+    const f = this.sim.f,
+      F = this.sweep(pts),
+      now = outline(f.type, f.p[0], f.p[2], f.heading),
+      who = this.list
+        .filter((o) => o.onGround && !o.parked && hyp(o.p[0] - f.p[0], o.p[2] - f.p[2]) < reach + 130)
+        .flatMap((o) => {
+          const L = [{ o, A: o.shape, x: o.p[0], z: o.p[2] }];
+          /* the tail of someone who is being pushed is about to swing out */
+          if (o.state === 'push' && o.phase === 2) for (const q of this.future(o)) if (q.d < 1) L.push({ o, A: q.A, x: q.x, z: q.z });
+          return L;
+        })
+        .map((w) => ({ ...w, g: gap(now, w.A) }));
+    if (!who.length) return { left: Infinity, o: null };
+    let k = 0,
+      m = Infinity;
+    F.forEach((q, i) => {
+      const l = hyp(q.x - f.p[0], q.z - f.p[2]);
+      if (l < m) {
+        m = l;
+        k = i;
+      }
+    });
+    for (let i = k; i < F.length && F[i].d - F[k].d < reach; i++)
+      for (const w of who)
+        if (hyp(w.x - F[i].x, w.z - F[i].z) < 130) {
+          const g = gap(F[i].A, w.A);
+          if (g < 4 && g < w.g - 0.02) return { left: F[i].d - F[k].d, o: w.o };
+        }
+    return { left: Infinity, o: null };
+  }
+  /** Someone far away who is already coming the other way along the person's route is taken off it before the two can meet. */
+  private oncoming() {
+    const L = this.person(),
+      e = this.sim.E?.eye ?? { x: 0, z: 0 };
+    if (!L.length || !this.sim.f.onGround) return;
+    const meets = (x: number, z: number, h: number) =>
+      L.some((q) => Math.abs(q.x - x) < 25 && Math.abs(q.z - z) < 25 && Math.cos(q.h - h) < -0.5);
+    for (const q of [...this.list]) {
+      if (q.parked || !q.onGround || !q.drive || !['taxi', 'in', 'hold'].includes(q.state)) continue;
+      if (hyp(q.p[0] - e.x, q.p[2] - e.z) < 700 || !meets(q.p[0], q.p[2], q.heading)) continue;
+      const on = q.drive.at(Math.min(q.drive.length, q.s + 170));
+      if (q.state === 'hold' || meets(on.x, on.z, on.h)) this.drop(q);
+    }
+  }
   /** Aircraft that stand still, the person's own included. */
   still(me: Plane) {
     const f = this.sim.f,
@@ -935,7 +1059,20 @@ export class Traffic {
       else go(o.drive, o.s, 0);
       if (b >= 0 && !(e + 30 < a || b + 30 < c)) return true;
     }
-    return false;
+    // the person's own way: nobody knows how fast they are going to be, so there is more time to spare
+    let a = 1e9,
+      b = -1,
+      c = 1e9,
+      e = -1;
+    for (const q of this.person())
+      for (const m of mine)
+        if (Math.abs(m[0] - q.x) < 32 && Math.abs(m[1] - q.z) < 32 && Math.cos(m[2] - q.h) < -0.4) {
+          a = Math.min(a, m[3]);
+          b = Math.max(b, m[3]);
+          c = Math.min(c, q.d / 9);
+          e = Math.max(e, q.d / 4 + 60);
+        }
+    return b >= 0 && !(e + 30 < a || b + 30 < c);
   }
   /** Starts a departure: beacon on, the bridge pulls back, the tug comes. The whole way to the runway is worked out first. */
   *leave(q: Plane, end: RunwayEnd): Generator<any, boolean> {
@@ -1078,22 +1215,6 @@ export class Traffic {
     }
     return track.length;
   }
-  /** Two aircraft nose to nose on one taxiway never sort it out by themselves: the other one makes room. */
-  unjam(f) {
-    let best = null,
-      m = 130;
-    for (const q of this.list)
-      if (q.onGround && !q.parked) {
-        const x = q.p[0] - f.p[0],
-          z = q.p[2] - f.p[2],
-          l = hyp(x, z);
-        if (l < m && x * Math.sin(f.heading) - z * Math.cos(f.heading) > 0) {
-          m = l;
-          best = q;
-        }
-      }
-    if (best) this.drop(best);
-  }
   /** Clears the stand that the person's own aircraft has just been put on, and whoever would touch it there. */
   vacate(s: Stand) {
     const f = this.sim.f,
@@ -1152,7 +1273,7 @@ export class Traffic {
     o.futAt = now;
     return (o.fut = F);
   }
-  /** How far it can go before it comes too close to someone, or to a place where someone else goes first. */
+  /** How far it can go before it comes too close to someone, or to a place where someone else goes first. The person's own aircraft always goes first. */
   room(q: Plane, reach: number, first = false) {
     const D = q.drive,
       f = this.sim.f,
@@ -1163,15 +1284,30 @@ export class Traffic {
       who.push({ o: 'me', x: f.p[0], z: f.p[2], a: outline(f.type, f.p[0], f.p[2], f.heading), F: [] });
     q.by = null;
     q.hard = false;
-    if (!who.length) return 1e9;
     const mine = q.shape,
       near = D.back ? 2 : 5;
+    let P = f.onGround ? this.person().filter((k) => k.d < 450 && hyp(k.x - q.p[0], k.z - q.p[2]) < reach + 130) : [];
+    /* already in the way: standing still there would not help */
+    if (P.some((k) => gap(mine, k.A) < near + 1)) P = [];
+    if (!who.length && !P.length) return 1e9;
     for (const w of who) w.g = gap(mine, w.a);
     for (let s = q.s + 1.5; s < Math.min(D.length, q.s + reach); s += 5) {
       const A = D.shape(s),
         x = (A[0][0][0] + A[0][1][0]) / 2,
         z = (A[0][0][1] + A[0][1][1]) / 2,
         far = s - q.s;
+      if (P.length) {
+        const h = D.at(s).h;
+        for (const k of P) {
+          if (hyp(k.x - x, k.z - z) > 95) continue;
+          const c = Math.cos(k.h - h);
+          if ((c > 0.3 ? k.d > 0 && k.d < far : k.d < (c < -0.3 ? 450 : 160)) || (first && k.d < 200))
+            if (gap(A, k.A) < near + 1) {
+              q.by = 'me';
+              return far - 7 - near;
+            }
+        }
+      }
       for (const w of who) {
         if (hyp(w.x - x, w.z - z) < 95) {
           const g = gap(A, w.a);
@@ -1217,7 +1353,7 @@ export class Traffic {
     q.roll(D, q.s, this.sim.terrain);
     // nobody moves: find out whether two wait for each other
     q.stuck = q.by && q.gs < 0.12 ? (q.stuck ?? 0) + dt : 0;
-    if (q.stuck > 40 && q.by === 'me' && !D.back && Math.abs(angle(q.heading - this.sim.f.heading)) > 2) q.state = 'gone';
+    if (q.stuck > 25 && q.by === 'me' && q.hard && !D.back && Math.abs(angle(q.heading - this.sim.f.heading)) > 2) q.state = 'gone';
     if (q.stuck > 8 && q.by !== 'me') {
       let o = q.by,
         n = 0;
@@ -1635,6 +1771,11 @@ export class Traffic {
     this.work();
     const sim = this.sim,
       f = sim.f;
+    this.idle = f.gs < 0.3 ? this.idle + dt : 0;
+    if ((this.scan -= dt) < 0) {
+      this.scan = 1;
+      this.oncoming();
+    }
     if (this.due)
       this.due = this.due
         .filter((t: number, i: number, a: number) => {

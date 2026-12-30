@@ -984,6 +984,7 @@
 "要求滑行。":"Request taxi.",
 "滑行到 {0} 跑道等待點，跟著藍色箭頭。":"Taxi to holding point runway {0}, follow the blue arrows.",
 "找不到滑行路線":"No taxi route found",
+"你離開了原本的路線，藍色箭頭已經重新規劃":"You left the route, so the blue arrows show a new one",
 "準備好起飛。":"Ready for departure.",
 "在跑道外等待，{0}。":"Hold short, {0}.",
 "有飛機正在進場":"traffic on final",
