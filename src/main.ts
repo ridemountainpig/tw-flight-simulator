@@ -22,6 +22,7 @@ import { Sound } from './audio/sound';
 import { Alerts } from './audio/alerts';
 import { commandCue, switchCue } from './audio/cues';
 import { Cameras, quick } from './render/cameras';
+import { Keeper } from './play/hangar';
 import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } from './play/play';
 import { PLACES, taipei101, sky85 } from './core/places';
 import { Mission } from './play/events';
@@ -146,6 +147,7 @@ export class Sim {
   arr: RunwayEnd;
   callsign: string;
   goalStand: Stand;
+  keeper: Keeper;
   route: any;
   taxi: any;
   tour: any[];
@@ -269,6 +271,7 @@ export class Sim {
     this.sys = new Systems(this);
     this.traffic = new Traffic(this);
     this.ground = new Ground(this);
+    this.keeper = new Keeper(this);
     this.atc = new ATC(this);
     this.pilot = new Pilot(this);
     this.hud = new Hud(this);
@@ -842,6 +845,7 @@ export class Sim {
         this.arr = this.dep;
       }
       f.fuel = clamp(o.fuel ?? T.fuelMax * (T.small ? 0.7 : T.wide ? 0.22 : 0.28), 0, T.fuelMax);
+      this.keeper.begin(o.type, o.livery ?? 0, !o.challenge && !o.event && !o.lesson && !o.fail);
       f.payload = Math.min(o.payload ?? T.load ?? (T.maxLand - T.empty) * 0.5, T.maxTake - T.empty - f.fuel);
       this.callsign = o.callsign ?? ownCallsign(T);
       this.stand = this.goalStand = null;
@@ -2310,6 +2314,7 @@ export class Sim {
         this.replay.record(this, total);
         this.effects(dt);
         this.events(total);
+        this.keeper.update(total);
         this.atc.update(dt);
         this.watchAirport();
         if (this.rate > 1 && !this.f.onGround && this.f.agl < 150 && this.f.v[1] < 0) this.setRate(1);
@@ -2790,6 +2795,7 @@ export class Sim {
   }
   /** The report after landing, parking or crashing. */
   finish(crashed: boolean) {
+    if (crashed) this.keeper.lost();
     const f = this.f,
       e = this.scoreEnd;
     if (e && f.touch) this.score = grade(f, e);

@@ -129,6 +129,8 @@ export class Flight {
   holdPath: number;
   steerAngle: number;
   braking: number;
+  /** Share of the brake linings used up, 0 to 1. */
+  worn = 0;
   skid: number;
   onGround: boolean;
   spun: number;
@@ -685,6 +687,7 @@ export class Flight {
     let hit = 0;
     const brake = Math.max(c.brake, c.park || T.skids ? 1 : 0, this.autoBrake * [0, 0.45, 0.7, 1][c.auto] || 0);
     this.braking = ground ? brake : 0;
+    const bite = brake * (1 - 0.5 * smooth((this.worn - 0.85) / 0.15)); // linings near their end no longer hold as well
     this.skid = 0;
     if (this.gear > 0.95)
       for (let i = 0; i < T.wheels.length; i++) {
@@ -714,7 +717,7 @@ export class Flight {
         const along = dot(vel, ahead),
           over = dot(vel, side),
           grip = paved ? 0.44 - 0.17 * slick : 0.25,
-          roll = (paved ? 0.014 : T.heli ? 0.04 : 0.07) + (wheel.nose ? 0 : brake * grip),
+          roll = (paved ? 0.014 : T.heli ? 0.04 : 0.07) + (wheel.nose ? 0 : bite * grip),
           Fa = this.push ? 0 : -N * roll * clamp(along / 0.4, -1, 1),
           Fs = -N * clamp(over * 0.6, -0.65 + 0.25 * slick, 0.65 - 0.25 * slick),
           F = [ahead[0] * Fa + side[0] * Fs, N, ahead[2] * Fa + side[2] * Fs];

@@ -380,6 +380,7 @@ export class Plane {
     const m = await model(this.type, true);
     if (this.gone) return;
     this.body = new Aircraft(t, this.type, m, this.livery, airlineOf(this.callsign)?.tone);
+    if (this.body.shared.uWear) this.body.shared.uWear.value = 0.25 + (0.75 * (hashText(this.callsign ?? '') % 97)) / 96;
   }
   stand(s, t: Terrain) {
     const b = this.type.noseTip + 0.9;
@@ -2187,7 +2188,7 @@ export class Ground {
         left,
         side,
         speed: f.gs,
-        parked: left < 0.9 && f.gs < 0.1 && !!f.controls.park,
+        parked: left < 0.9 && f.gs < 1 && !!f.controls.park,
       });
     const stop = left < 0.6,
       slow = left < 12,

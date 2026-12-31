@@ -270,13 +270,23 @@ function load(p: Page) {
     p.g.fillRect(x(v) - 1, 320, 2, 34);
     fit(p, `${n} ${num(v)}`, x(v), y, 15, 230, SOFT, 'right');
   }
-  say(
+  fit(
     p,
     f.mass > A.maxTake ? tr('超過最大起飛重量') : f.mass > A.maxLand ? tr('高於最大落地重量') : tr('在限制內'),
+    22,
     424,
+    18,
+    246,
     c,
+    'left',
   );
-  if (!still) say(p, tr('停妥後才能調整'), 450);
+  const worn = f.worn ?? 0,
+    c1 = worn > 0.85 ? BAD : worn > 0.6 ? WARN : GOOD;
+  if (!f.type.skids && !f.type.heli) {
+    fit(p, tr`煞車片剩 ${Math.round((1 - worn) * 100)}%`, 280, 424, 18, 190, c1, 'left');
+    if (still && worn > 0.02) key(p, 486, 406, 130, 40, tr('更換煞車'), () => ((f.worn = 0), p.m.keeper.keep()));
+  }
+  if (!still) say(p, tr('停妥後才能調整'), 452);
 }
 
 function fault(p: Page) {

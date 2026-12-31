@@ -6,6 +6,7 @@ import { SKIES, WEATHER } from '../render/engine';
 import * as instrumentsMap from '../cockpit/instruments-map';
 import { VIEWS, quick } from '../render/cameras';
 import { RACES, PHOTOS, clock } from '../play/events';
+import { hangar } from '../play/hangar';
 import { CHALLENGES, LESSONS, LICENCES, licence, jobs, save, logbook } from '../play/play';
 import { faults } from '../play/faults';
 import { PLACES } from '../core/places';
@@ -604,6 +605,22 @@ export class UI {
           .join('');
     }
   }
+  /** What makes the chosen flight the continuation of the last one with this aircraft. */
+  mark() {
+    const o = this.o;
+    return [o.type, o.livery, o.from, o.stand, o.start].join();
+  }
+  /** Where this aircraft was left, as a button that goes on from there. */
+  left() {
+    const o = this.o,
+      k = hangar.get(o.type, o.livery),
+      A = k && AIRPORTS.find((a) => a.icao === k.icao);
+    if (!A) return '';
+    const on = !!o.kept && o.kept === this.mark(),
+      at = k.stand ? tr`${A.short} ${k.stand} 停機位` : A.short,
+      t = tr`油量 ${num(k.fuel)} 公斤，煞車片剩 ${Math.round((1 - k.brake) * 100)}%，已飛 ${(k.min / 60).toFixed(1)} 小時`;
+    return `<button class="resume" data-ui="resume" data-v="" ${press(on)}><b>${on ? tr`從${at}接續` : tr`上次停在${at}，按這裡接續`}</b><small>${t}</small></button>`;
+  }
   /** The opening screen: a chart of Taiwan to pick a route on, the aircraft waiting at the airport, and under it a flight progress strip with one cell for each thing there is to choose. */
   hero() {
     const o = this.o,
@@ -621,7 +638,7 @@ export class UI {
     const port = (k: string, name: string, code: string, list: Choice[], v: string) =>
         `<label class="cell ${k}"><small>${name}<span class="n">${code}</span></small>${pick({ k, note: false, label: name }, list, v)}</label>`,
       ports = AIRPORTS.map((a) => [a.icao, a.short, a.iata] as Choice);
-    H.innerHTML = tr`<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
+    H.innerHTML = this.left() + tr`<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
       <div class="paint" role="group" aria-label="塗裝">${LIVERIES[T.id].map((l, i) => `<button data-ui="livery" data-v="${i}" ${press(i === o.livery)} aria-label="${l[0]}" title="${l[0]}"><i style="background:${dye(T, i)}"></i></button>`).join('')}</div></div>
       ${port('from', arrive ? tr('降落機場') : tr('起飛機場'), A.iata, ports, o.from)}${arrive ? '' : `<button class="swap" data-ui="swap" data-v="" aria-label="${tr('對調起飛與目的地')}" title="${tr('對調')}" ${B ? '' : 'disabled'}>${ICON.swap}</button>${port('to', tr('目的地'), B?.iata ?? '', [['', tr('本場飛行')], ...ports.filter((q) => q[0] !== o.from)], o.to ?? '')}`}
       <div class="modes" role="group" aria-label="從哪裡開始">${MODES.map((q) => `<button data-ui="from" data-v="${q[0]}" ${press(q[0] === o.start)}>${q[1]}</button>`).join('')}</div>
@@ -1452,9 +1469,20 @@ export class UI {
       document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
       return;
     }
+    if (a === 'resume') {
+      const k = hangar.get(o.type, o.livery);
+      if (!k) return;
+      Object.assign(o, { from: k.icao, stand: k.stand, start: 'stand', state: 'cold', runway: '', arrive: '', home: false });
+      if (o.to === o.from) o.to = '';
+      o.kept = this.mark();
+      this.free($('page'));
+      this.preview();
+      return;
+    }
     if (a === 'start')
       return this.begin({
         ...o,
+        fuel: o.kept && o.kept === this.mark() ? hangar.get(o.type, o.livery)?.fuel : undefined,
         to: ['final', 'ils'].includes(o.start) ? null /* the airport shown is where it lands */ : o.to || null,
         state: o.start === 'stand' ? o.state : 'ready',
       });
