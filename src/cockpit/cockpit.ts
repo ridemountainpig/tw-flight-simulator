@@ -169,11 +169,12 @@ export class Cockpit {
     px: number,
     draw,
     extra: any = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
+    part?: THREE.Matrix4,
   ) {
     const cv = canvas(px, Math.round((px * h) / w)),
       tex = texture(cv, { flipY: true }),
       o: any = { cv, g: cv.getContext('2d'), tex, w, h, draw, rate: 1, clear: true };
-    o.mesh = this.mesh(shape, tex, undefined, extra);
+    o.mesh = this.mesh(shape, tex, part, extra);
     this.glass = o;
     this.screens.push(o);
     return o;

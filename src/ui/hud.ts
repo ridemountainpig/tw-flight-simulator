@@ -185,7 +185,7 @@ export class Hud {
       if (e.hidden === on) e.hidden = !on;
       return on;
     };
-    const top = show('hud', live && !(v === 'cockpit' && f.type.id === 'B787')),
+    const top = show('hud', live && !(v === 'cockpit' && f.type.id === 'B787' && s.set.headUp !== false)),
       side = show('mini', live && v !== 'wing');
     const reading = v === 'cockpit' && (s.cams.goal?.tilt ?? s.cams.tilt) < -15 && !s.lesson && !s.drill?.on;
     /* the panel itself is in front of the eyes */ if (this.rows) show('state', live && !s.ui.open && !reading && !out);

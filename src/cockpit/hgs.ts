@@ -1,5 +1,5 @@
 // The head-up displays of the 787: the projector in the ceiling, the glass that swings down in front of each pilot, and what is drawn on it.
-import { THREE, V, DEG, KT, FT, NM, OVER, Shape, clamp, clear, wrap, angle, windFrom } from '../core/core';
+import { THREE, V, DEG, KT, FT, NM, OVER, Shape, clamp, clear, wrap, angle, smooth, windFrom } from '../core/core';
 import { round, screw } from './cabin';
 import { altText, font, line, mode, pad } from './instruments';
 import type { Cockpit } from './cockpit';
@@ -63,31 +63,89 @@ function bar(B: Shape, x: number, pts: number[][], w: number, d: number) {
   return B;
 }
 
-/** Both head-up displays. x: how far from the centre line each pilot sits. */
+/** Where the arms turn in the ceiling and where the holder turns on the arms: height and distance ahead. */
+const SHOULDER = [0.43, 0.335],
+  HINGE = [HEAD + 0.044, Z + 0.004];
+/** Turned about a point of the upright plane. */
+const about = ([y, z]: number[], a: number) =>
+  new THREE.Matrix4()
+    .makeTranslation(0, y, z)
+    .multiply(new THREE.Matrix4().makeRotationX(a))
+    .multiply(new THREE.Matrix4().makeTranslation(0, -y, -z));
+
+/** Both head-up displays. x: how far from the centre line each pilot sits. They fold up under the ceiling when switched off. */
 export function headUp(pit: Cockpit, x: number) {
-  const L = pit.sim.sys.lights as any;
+  const sim = pit.sim,
+    L = sim.sys.lights as any,
+    on = () => sim.set.headUp !== false,
+    holder = new THREE.Matrix4(),
+    arms = new THREE.Matrix4();
+  let down = on() ? 1 : 0, // 1 in front of the eyes, 0 folded away
+    then = performance.now();
+  const move = () => {
+    const now = performance.now(),
+      step = Math.min(0.1, (now - then) / 1000) / 0.9;
+    then = now;
+    down = on() ? Math.min(1, down + step) : Math.max(0, down - step);
+    const k = 1 - smooth(0, 1, down);
+    arms.copy(about(SHOULDER, k * -36 * DEG));
+    holder.copy(arms).multiply(about(HINGE, k * 149 * DEG));
+  };
+  move();
+  const draw = symbols(L);
   for (const s of [1, -1]) {
-    mount(pit, s * x, s);
-    const G = pane(s * x);
+    const [A, R] = mount(pit, s * x, s),
+      G = pane(s * x),
+      at = V(s * x, HEAD + 0.02, Z);
+    pit.lever(A, [s * x, ...SHOULDER], (m: THREE.Matrix4) => m.copy(arms));
+    pit.lever(R, at.toArray(), (m: THREE.Matrix4) => m.copy(holder), {
+      id: 'headUp',
+      tip: '抬頭顯示器：點一下收起或放下',
+      r: 0.05,
+      act: () => sim.key('headUp'),
+    });
+    const l = pit.levers[pit.levers.length - 1];
+    l.drive = (m: THREE.Matrix4) => {
+      if (s > 0) move();
+      m.copy(holder);
+      l.at.copy(at).applyMatrix4(holder);
+    };
     // the picture can only be seen from the seat behind the glass, so the other pilot's looks empty from here
-    if (s < 0) pit.mesh(G, clear, undefined, GLASS).renderOrder = 6;
-    else {
-      const o = pit.hudGlass(G, HALF * 2, HEAD - FOOT, pit.sim.small ? 1024 : 1280, symbols(L), GLASS);
-      o.mesh.renderOrder = 6;
-      o.mesh.userData.clear = true;
-    }
+    const mesh =
+      s < 0
+        ? pit.mesh(G, clear, holder, GLASS)
+        : pit.hudGlass(
+            G,
+            HALF * 2,
+            HEAD - FOOT,
+            sim.small ? 1024 : 1280,
+            (g: CanvasRenderingContext2D, m: Sim, w: number) => {
+              if (down === 1) return draw(g, m, w);
+              g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+            },
+            GLASS,
+            holder,
+          ).mesh;
+    mesh.renderOrder = 6;
+    mesh.userData.clear = true;
   }
   // brightness, on the pilot's side of the holder
   const K = new Shape();
   K.look('#1a1c1e', 0).tube([0, 0, 0], [0, 0, -0.004], 0.0085, 0.0085, 24);
   K.look('#34383b', 1).tube([0, 0, -0.004], [0, 0, -0.013], 0.0068, 0.0062, 18);
   K.look('#e8ebe6', 0).box(0.0011, 0.0045, 0.0004, 0, 0.001, -0.0133);
-  const at = [x - 0.031, HEAD + 0.024, Z - 0.0125];
-  pit.lever(K, at, (m: THREE.Matrix4) => m.makeRotationZ(((L.sym ?? 1) - 0.575) * 4.6).setPosition(at[0], at[1], at[2]), {
+  const at = V(x - 0.031, HEAD + 0.024, Z - 0.0125),
+    turnedBy = new THREE.Matrix4();
+  pit.lever(K, at.toArray(), () => {}, {
     tip: '抬頭顯示器亮度',
     r: 0.013,
     turn: (d: number) => (L.sym = clamp((L.sym ?? 1) - d * 0.1, 0.15, 1)),
   });
+  const knob = pit.levers[pit.levers.length - 1];
+  knob.drive = (m: THREE.Matrix4) => {
+    m.copy(holder).multiply(turnedBy.makeRotationZ(((L.sym ?? 1) - 0.575) * 4.6).setPosition(at));
+    knob.at.copy(at).applyMatrix4(holder);
+  };
 }
 
 /** Lies over the view: the symbols cover a little of what is behind them, so they stay green in front of a bright sky. */
@@ -116,13 +174,15 @@ function pane(x: number) {
   return G.pop();
 }
 
-/** Projector, arms and holder of one side. s: 1 captain, -1 first officer. */
+/** One side, s: 1 captain, -1 first officer. The projector goes into the flight deck itself; the arms and the holder, which move, are handed back. */
 function mount(pit: Cockpit, x: number, s: number) {
-  const B = pit.body,
+  const A = new Shape(),
+    R = new Shape(),
     SHELL = '#2b2e31',
     DARK = '#17191b',
     PART = '#3a3f43';
-  B.push(x, 0, 0);
+  let B = pit.body;
+  for (const q of [B, A, R]) q.push(x, 0, 0);
   // Projector: a shell let into the ceiling, a chin below it, cooling slots and the lens that looks at the glass
   round(B.look(SHELL, 0), 0.216, 0.17, 0.31, 0, 0.392, 0.165, 0.022, 4, 1.08);
   round(B.look(PART, 0), 0.172, 0.012, 0.2, 0, 0.383, 0.125, 0.005, 2);
@@ -148,17 +208,13 @@ function mount(pit: Cockpit, x: number, s: number) {
     B.look('#16302c', 1).tube(p(0.025), p(0.0275), 0.034, 0.024, 40);
   }
   // Two arms down to the hinge, tied together, with the cable of the glass along the inner one
-  const run = [
-    [0.43, 0.335],
-    [0.34, 0.405],
-    [0.23, 0.452],
-    [HEAD + 0.044, Z + 0.004],
-  ];
+  B = A;
+  const run = [SHOULDER, [0.34, 0.405], [0.23, 0.452], HINGE];
   for (const i of [1, -1]) {
     bar(B.look(SHELL, 0), i * 0.043, run, 0.0105, 0.021);
     B.look(PART, 1).tube([i * 0.0365, HEAD + 0.044, Z + 0.004], [i * 0.0515, HEAD + 0.044, Z + 0.004], 0.0125, 0.0125, 28);
     B.look('#8d9498', 1).tube([i * 0.0515, HEAD + 0.044, Z + 0.004], [i * 0.053, HEAD + 0.044, Z + 0.004], 0.006, 0.005, 20);
-    round(B.look(DARK, 0), 0.026, 0.02, 0.05, i * 0.043, 0.416, 0.338, 0.006, 2);
+    round(pit.body.look(DARK, 0), 0.026, 0.02, 0.05, i * 0.043, 0.416, 0.338, 0.006, 2);
   }
   round(B.look(SHELL, 0), 0.08, 0.011, 0.01, 0, 0.27, 0.437, 0.003, 2);
   bar(
@@ -170,6 +226,7 @@ function mount(pit: Cockpit, x: number, s: number) {
   );
   // Hinge and the holder that grips the head of the glass
   B.look(PART, 1).tube([-0.0365, HEAD + 0.044, Z + 0.004], [0.0365, HEAD + 0.044, Z + 0.004], 0.0072, 0.0072, 24);
+  B = R;
   round(B.look(SHELL, 0), 0.104, 0.034, 0.021, 0, HEAD + 0.006, Z + 0.002, 0.006, 3, 0.94);
   round(B, HALF * 2 + 0.007, 0.0125, 0.0165, 0, HEAD - 0.0035, Z + 0.003, 0.0045, 3);
   for (const i of [1, -1]) round(B, 0.0062, 0.032, 0.0135, i * (HALF + 0.0008), HEAD - 0.031, Z + 0.003, 0.0025, 2);
@@ -183,7 +240,8 @@ function mount(pit: Cockpit, x: number, s: number) {
     screw(B, 0, 0, 0, 0.0021);
     B.pop();
   }
-  B.pop();
+  for (const q of [pit.body, A, R]) q.pop();
+  return [A, R];
 }
 
 // ---------------------------------------------------------------- the picture

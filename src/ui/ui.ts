@@ -1307,7 +1307,7 @@ export class UI {
     if (k === 'find')
       h = tr`${toggle(tr('在駕駛艙標出名稱'), 'key', 'names', s.set.names, s.coarse ? tr('兩指拉近會顯示更多') : tr('快速鍵 J，滾輪拉近會顯示更多'))}<label class="field"><span>找按鈕</span><input id="query" type="search" placeholder="例如 襟翼、APU、落地燈" value="${esc(this.query ?? '')}"></label><p><small>點一個名稱，會轉頭看向它並亮黃框。</small></p><div id="found">${this.finder()}</div>`;
     if (k === 'settings')
-      h = tr`${toggle(tr('飛行資訊'), 'key', 'hud', s.set.hud !== false, tr('畫面上方、左邊和右邊的速度、高度、地圖與飛機狀態'))}${toggle(tr('按鈕名稱'), 'key', 'names', s.set.names, tr('標出駕駛艙裡所有可以使用的開關'))}${toggle(tr('聲音'), 'key', 'sound', s.set.sound)}${toggle(tr('塔台與機組語音'), 'opt', 'speech', s.set.speech)}${toggle(tr('操作說明旁白'), 'opt', GUIDE, s.coach.on)}${[
+      h = tr`${toggle(tr('飛行資訊'), 'key', 'hud', s.set.hud !== false, tr('畫面上方、左邊和右邊的速度、高度、地圖與飛機狀態'))}${s.pit?.glass ? toggle(tr('抬頭顯示器'), 'key', 'headUp', s.set.headUp !== false, T.mil ? tr('駕駛艙正前方玻璃上的飛行資料') : tr('駕駛艙正前方玻璃上的飛行資料，關閉時玻璃會收到天花板')) : ''}${toggle(tr('按鈕名稱'), 'key', 'names', s.set.names, tr('標出駕駛艙裡所有可以使用的開關'))}${toggle(tr('聲音'), 'key', 'sound', s.set.sound)}${toggle(tr('塔台與機組語音'), 'opt', 'speech', s.set.speech)}${toggle(tr('操作說明旁白'), 'opt', GUIDE, s.coach.on)}${[
         ['engine', tr('引擎與環境')],
         ['radio', tr('塔台與機組')],
         ['guide', tr('旁白與廣播')],
