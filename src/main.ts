@@ -1373,6 +1373,12 @@ export class Sim {
       if (f.onGround) return this.note(tr('輪子撐著飛機的時候不能收起落架，離地以後再收'), false, 3000);
       c.gear = !c.gear;
       say(c.gear ? tr('放起落架') : tr('收起落架'));
+    } else if (k === 'gearAlt') {
+      if (T.fixedGear || f.onGround) return this.note(tr('重力放輪是起落架在空中放不下來時用的'), false, 3000);
+      if (f.gravity || f.gear > 0.95) return this.note(tr('起落架已經放下'), false, 2200);
+      c.gear = f.gravity = true;
+      this.sound.cue('gear');
+      say(tr('重力放輪：上鎖鬆開，輪子靠自己的重量放下'));
     } else if (k === 'flapsDown' || k === 'flapsUp') {
       if (T.heli) return this.note(tr('直升機沒有襟翼，升力由集體桿控制'), false, 2600);
       if (T.mil) return this.note(tr('襟翼跟著起落架自動收放，不用手動'), false, 2600);
@@ -2476,12 +2482,55 @@ export class Sim {
   topped = -1;
   /** Traffic alert of the step before. */
   evading = 0;
+  /** A flock in the way: one engine swallows birds, and on a large aircraft a hydraulic line gives way soon after. */
+  birds() {
+    const f = this.f,
+      T = f.type,
+      s = this.sys;
+    if (f.onGround || f.agl < 5) return this.note(tr('離地以後才會遇到鳥擊'), false, 2600);
+    const live = f.engines.map((e, i) => i).filter((i) => f.engines[i].run),
+      i = live[Math.floor(Math.random() * live.length)] ?? 0,
+      pod = T.pods?.[i] ?? [0, 0, T.noseTip];
+    for (let k = 0; k < 26; k++) {
+      const q = rotate(f.q, [pod[0] + (Math.random() - 0.5) * 5, pod[1] + (Math.random() - 0.5) * 3, pod[2] + Math.random() * 6]);
+      this.puffs.add(
+        [f.p[0] + q[0], f.p[1] + q[1], f.p[2] + q[2]],
+        [f.v[0] * (0.4 + Math.random() * 0.4), Math.random() * 4 - 1, f.v[2] * (0.4 + Math.random() * 0.4)],
+        k % 3 ? 0.35 : 1.6,
+        k % 3 ? 0.4 : 5,
+        0.8 + Math.random() * 1.4,
+        0.6,
+        k % 3 ? 0.1 : 0.3,
+      );
+    }
+    this.sound.cue('birds');
+    this.sys.fail['engine' + (i + 1)] = true;
+    if (!T.small && !T.heli && f.n > 1) s.hurt = 25 + Math.random() * 20;
+    this.note(tr('鳥擊！飛機撞上鳥群'), true, 4000);
+  }
+  /** The next fault out of the blue. */
+  trouble() {
+    const f = this.f,
+      T = f.type,
+      air = !f.onGround,
+      L = T.prop
+        ? ['engine1']
+        : [
+            ...f.engines.flatMap((e, i) => ['engine' + (i + 1), 'fire' + (i + 1)]),
+            'hyd',
+            'elec',
+            ...(air ? ['birds'] : []),
+            ...(air && !T.fixedGear && f.gear < 0.05 ? ['gear'] : []),
+            ...(!T.small && !T.heli && f.altitude > 3600 ? ['press'] : []),
+          ],
+      open = L.filter((k) => !this.sys.fail[k]),
+      k = open[Math.floor(Math.random() * open.length)];
+    if (k === 'birds') this.birds();
+    else if (k) this.sys.fail[k] = true;
+  }
   events(dt: number) {
     if (this.surprise > 0 && (this.surprise -= dt / Math.max(1, this.rate)) <= 0) {
-      /* the fault asked for, in this flight only */ const L = (
-        this.f.type.prop ? ['engine1'] : [...this.f.engines.flatMap((e, i) => ['engine' + (i + 1), 'fire' + (i + 1)]), 'hyd', 'elec']
-      ).filter((k) => !this.sys.fail[k]);
-      if (L.length) this.sys.fail[L[Math.floor(Math.random() * L.length)]] = true;
+      /* the fault asked for, in this flight only */ this.trouble();
     }
     const f = this.f,
       c = f.controls,

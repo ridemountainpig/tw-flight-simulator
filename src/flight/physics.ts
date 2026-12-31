@@ -76,6 +76,9 @@ export class Flight {
   want: { pitch: number; bank: number; hdg: number; lift: any; alt?: any; sum?: any; trimB?: any; sumB?: any; spd?: number; set?: boolean };
   lastFwd: number;
   canopy: any;
+  /** The wheels stay locked up when they are asked for; gravity: let down by the emergency release, which cannot be taken back in the air. */
+  gearJam = false;
+  gravity = false;
   stabAuto: any;
   world: World;
   type: AircraftType;
@@ -233,7 +236,7 @@ export class Flight {
       });
     Object.assign(this, {
       flap: flaps,
-      gear: gear || this.type.fixedGear ? 1 : 0,
+      gear: (gear && !(this.gearJam && !this.gravity && speed > 5)) || this.type.fixedGear ? 1 : 0,
       spoil: 0,
       rev: 0,
       onGround: false,
@@ -480,7 +483,10 @@ export class Flight {
       this.thrust = push;
       c.flaps = Math.min(c.flaps, T.flapMax.length - 1);
       this.flap = toward(this.flap, c.flaps, dt / 4);
-      if (!T.fixedGear) this.gear = toward(this.gear, c.gear ? 1 : 0, dt / (T.gearTime ?? 9));
+      if (!T.fixedGear) {
+        const down = this.gravity || (c.gear && !(this.gearJam && this.gear < 0.95));
+        if (down || !c.gear) this.gear = toward(this.gear, down ? 1 : 0, dt / ((T.gearTime ?? 9) * (this.gravity ? 1.8 : 1)));
+      }
       const firm = ground && this.gs > 18 && c.throttle < 0.08 && (c.armed || c.reverse) && !mil;
       this.spoil = toward(this.spoil, firm ? 1 : c.spoilers * (ground ? 1 : 0.55), dt * 1.6);
       if (T.prop) this.spoil = 0;

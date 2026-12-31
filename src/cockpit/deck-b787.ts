@@ -69,7 +69,7 @@ export function b787(pit, X) {
     return !s.dc ? ['', ''] : g > 0.95 ? ['DOWN', GREEN] : g < 0.05 ? ['', ''] : ['▨▨', AMBER];
   };
   P.key(785, 98, 'GEAR', lamp, null, { w: 20, h: 13 })
-    .key(785, 124, 'ALTN GEAR', () => ['', '', 'NORM', '#8b8f92'], null, { w: 17, h: 13, cover: undefined })
+    .key(785, 124, 'ALTN GEAR', () => (sim.f.gravity ? ['DOWN', AMBER] : ['', '', 'NORM', '#8b8f92']), () => sim.do('gearAlt'), { id: 'gearAlt', w: 17, h: 13, cover: undefined })
     .key(
       785,
       150,

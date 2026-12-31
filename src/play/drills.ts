@@ -131,16 +131,20 @@ const divert = {
   extra: [tr('我自己飛'), (s: Sim) => s.drill.own()],
   done: (m, s: Sim) => ground(s) || aligned(s),
 };
+/** The emergency release of the wheels: a guarded switch where the flight deck has one, otherwise on the tablet and in the menu. */
+const lever = (s: Sim) => (s.pit?.find('gearAlt') ? 'gearAlt' : null);
+const release = (s: Sim) =>
+  lever(s) ? tr('{click}黃框裡的重力放輪開關。') : tr('打開駕駛艙平板或「飛機」選單，到「故障」按「重力放輪」。');
 const wheels = {
   t: tr('放下起落架'),
-  how: tr('{gear}，等大約 10 秒，直到顯示「已放下」。'),
+  how: (s: Sim) => (s.sys.fail.gear ? release(s) : tr('{gear}，等大約 10 秒，直到顯示「已放下」。')),
   why: tr('有故障時可能放得比較慢，要提早做。'),
-  id: 'gear',
+  id: (s: Sim) => (s.sys.fail.gear ? lever(s) : 'gear'),
   sys: true,
   only: (s: Sim) => !s.f.type.fixedGear,
   done: (m, s: Sim) => ground(s) || s.f.gear > 0.95,
   live: (s: Sim) => tr`起落架 ${Math.round(s.f.gear * 100)}%`,
-  help: (s: Sim) => (s.f.controls.gear = true),
+  help: (s: Sim) => (s.sys.fail.gear ? s.do('gearAlt') : (s.f.controls.gear = true)),
 };
 const flaps = {
   t: tr('放下襟翼'),
@@ -408,8 +412,9 @@ const PROCS = {
     top: 2,
     name: () => tr('客艙失壓'),
     find: (s: Sim) => (!s.f.type.small && !ground(s) && s.sys.cabinAlt > 3000 ? 0 : -1),
-    steps: () => [
+    steps: (s0: Sim) => [
       {
+        only: (s: Sim) => !s.sys.fail.press,
         t: tr('打開空調'),
         how: tr('到頂板{click}黃框裡的 PACK 開關。'),
         why: tr('客艙的空氣是空調送進來的。關著就會慢慢漏光。'),
@@ -430,8 +435,34 @@ const PROCS = {
           tr`目前 ${(Math.round(s.f.altitude / FT / 100) * 100).toLocaleString('en')} 呎，客艙相當於 ${(Math.round(s.sys.cabinAlt / FT / 100) * 100).toLocaleString('en')} 呎`,
         help: (s: Sim) => fly(s, { hdg: s.f.track, alt: 2900, spd: Math.max(s.f.ias, s.f.speeds().clean) }),
       },
+      ...(s0.sys.fail.press ? toLand : []),
     ],
-    end: tr('客艙氣壓恢復了，可以繼續飛。'),
+    end: (s: Sim) => (s.sys.fail.press ? tr('機身破損的飛機已經安全停好。') : tr('客艙氣壓恢復了，可以繼續飛。')),
+  },
+  gear: {
+    top: 1.5,
+    name: () => tr('起落架放不下來'),
+    find: (s: Sim) => (s.sys.fail.gear && !ground(s) && s.f.controls.gear && s.f.gear < 0.95 && !s.f.type.fixedGear ? 0 : -1),
+    steps: () => [
+      {
+        t: tr('用重力放下起落架'),
+        how: release,
+        why: tr('正常的放輪靠液壓。重力放輪會直接鬆開上鎖，讓輪子靠自己的重量掉下來。'),
+        id: lever,
+        sys: true,
+        done: (m, s: Sim) => s.f.gravity || s.f.gear > 0.95,
+        help: (s: Sim) => s.do('gearAlt'),
+      },
+      {
+        t: tr('等輪子放好上鎖'),
+        how: tr('保持平飛，大約 20 秒。先不要靠近跑道。'),
+        why: tr('重力放輪比液壓慢，而且放下以後在空中收不回來。'),
+        done: (m, s: Sim) => ground(s) || s.f.gear > 0.95,
+        live: (s: Sim) => tr`起落架 ${Math.round(s.f.gear * 100)}%`,
+        help: (s: Sim) => fly(s, { hdg: s.f.track, alt: s.f.altitude, spd: Math.max(s.f.ias, need(s)) }),
+      },
+    ],
+    end: tr('起落架已經放下並鎖好，可以正常降落。'),
   },
   elec: {
     top: 1,

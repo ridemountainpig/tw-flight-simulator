@@ -1300,9 +1300,11 @@ export class UI {
                 ['hyd', tr('液壓系統失壓')],
                 ['elec', tr('發電機故障')],
               ]),
+          ...(T.small || T.heli ? [] : [['press', tr('客艙失壓')]]),
+          ...(T.fixedGear ? [] : [['gear', tr('起落架放不下來')]]),
         ];
       void n;
-      h = tr`<p><small>選擇要發生的故障，再照警告畫面處理。</small></p>${F.map(([a, b]) => toggle(b, 'fail', a, s.sys.fail[a])).join('')}<div class="row" style="margin-top:12px">${btn(tr('60 秒內隨機故障'), 'surprise')}${btn(tr('全部修好'), 'repair')}</div>`;
+      h = tr`<p><small>選擇要發生的故障，再照警告畫面處理。</small></p>${F.map(([a, b]) => toggle(b, 'fail', a, s.sys.fail[a])).join('')}${s.sys.fail.gear && !f.onGround && f.gear < 0.95 ? `<div class="row" style="margin-top:12px">${btn(tr('重力放輪'), 'gearAlt', '', 'class="main"')}</div>` : ''}<div class="row" style="margin-top:12px">${btn(tr('鳥擊'), 'birds')}${btn(tr('60 秒內隨機故障'), 'surprise')}${btn(tr('全部修好'), 'repair')}</div>`;
     }
     if (k === 'find')
       h = tr`${toggle(tr('在駕駛艙標出名稱'), 'key', 'names', s.set.names, s.coarse ? tr('兩指拉近會顯示更多') : tr('快速鍵 J，滾輪拉近會顯示更多'))}<label class="field"><span>找按鈕</span><input id="query" type="search" placeholder="例如 襟翼、APU、落地燈" value="${esc(this.query ?? '')}"></label><p><small>點一個名稱，會轉頭看向它並亮黃框。</small></p><div id="found">${this.finder()}</div>`;
@@ -1825,14 +1827,20 @@ export class UI {
     }
     if (a === 'fail') {
       s.sys.fail[v] = !s.sys.fail[v];
+      if (v === 'press' && s.sys.fail[v] && s.f.altitude < 3100) s.note(tr('爬到 10,000 呎以上，客艙氣壓才會掉到危險的程度'), false, 3500);
+      if (v === 'gear' && s.sys.fail[v] && s.f.gear > 0.95) s.note(tr('收起起落架以後，下次就放不下來'), false, 3500);
       if (!s.sys.fail[v]) this.repair(v);
     }
     if (a === 'repair') {
       for (const k in s.sys.fail) this.repair(k);
       s.sys.fail = {};
+      s.sys.hurt = 0;
+      s.f.gravity = false;
       s.sys.fired.fill(false);
       s.surprise = 0;
     }
+    if (a === 'birds') s.birds();
+    if (a === 'gearAlt') s.do('gearAlt');
     if (a === 'surprise') {
       s.surprise = 8 + Math.random() * 50;
       this.note(tr('60 秒內會發生一個故障'));

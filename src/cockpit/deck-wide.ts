@@ -474,7 +474,7 @@ const arrows = (pit, P, x: number, y: number) => {
   h.pop();
 };
 const gravity = (pit, P, x: number, y: number) => {
-  P.text(x, y - 19, 'L/G GRVTY', 2.8);
+  P.text(x, y - 19, 'L/G GRVTY', 2.8).key(x, y, '', () => ['', ''], () => pit.sim.do('gearAlt'), { id: 'gearAlt', w: 50, h: 30, tip: '重力放輪' });
   const b = over(pit, P, x, y);
   round(b.look('#1a1d1f', 0), 0.05, 0.03, 0.014, 0, -0.015, 0.004, 0.004, 1);
   b.look('#f0b429', 0);

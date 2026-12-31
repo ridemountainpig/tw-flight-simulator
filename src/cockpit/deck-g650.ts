@@ -383,7 +383,7 @@ export function g650(pit, X) {
     E.text(334, 20, 'UP', 3)
       .text(334, 66, 'DN', 3)
       .key(356, 62, 'HORN', W0, null, { round: true, w: 11, h: 11, ls: 2.4 })
-      .key(356, 30, 'EMER GEAR', W0, null, { w: 14, h: 13, cover: 'red', ls: 2.4 });
+      .key(356, 30, 'EMER GEAR', W0, () => sim.do('gearAlt'), { id: 'gearAlt', w: 14, h: 13, cover: 'red', ls: 2.4 });
   }
   quadrant(pit, -0.775, 0.56, { wide: true, c: '#4d5458', grip: '#c8ccce', flap: '#e9ebea', brake: '#2a2e31' });
   B.look(st.low, 7).box(0.42, 0.42, 0.34, 0, -1.25, 0.58);

@@ -158,7 +158,7 @@ export function b777(pit, X) {
   gearLever(pit, on(P, gx - 18, 124, 0.004), 14, 0.034, true);
   P.key(gx + 29, 92, 'GEAR', lamp, null, { w: 24, h: 16 })
     .key(gx + 29, 130, 'LOCK OVRD', W0, null, { round: true, w: 11, h: 11, ls: 2.4 })
-    .key(gx + 29, 166, 'ALTN GEAR', () => ['NORM', '#c7bfae'], null, { w: 20, h: 13, ls: 2.4 });
+    .key(gx + 29, 166, 'ALTN GEAR', () => (sim.f.gravity ? ['DOWN', AMBER] : ['NORM', '#c7bfae']), () => sim.do('gearAlt'), { id: 'gearAlt', w: 20, h: 13, ls: 2.4 });
   // Strip below: name plate, autobrake, flap limits
   P.plate(at(0) - 66, 216, 132, 19, tone(st.main, 0.72))
     .text(at(0), 226, 'BOEING 777', 9.5, '#e9dfc9')
