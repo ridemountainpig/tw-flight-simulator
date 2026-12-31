@@ -573,11 +573,29 @@ const PAGES = {
       L(g, 256, 30, 256, 460);
       return;
     }
-    dial(g, 150, 140, 78, 'RPM %', q.rpm, 0, 110, 104, (v: number) => v.toFixed(0));
-    dial(g, 362, 140, 78, 'FTIT °C', q.ftit, 200, 1200, 1000, (v: number) => v);
-    dial(g, 150, 320, 66, 'NOZ %', q.noz, 0, 100, null, (v: number) => v.toFixed(0));
-    dial(g, 362, 320, 66, 'OIL PSI', q.oil, 0, 100, null, (v: number) => v.toFixed(0));
-    T(g, `FF ${q.ff.toLocaleString('en')} PPH`, 256, 420, W, 22);
+    dial(g, 150, 118, 78, 'RPM %', q.rpm, 0, 110, 104, (v: number) => v.toFixed(0));
+    dial(g, 362, 118, 78, 'FTIT °C', q.ftit, 200, 1200, 1000, (v: number) => v);
+    dial(g, 150, 292, 66, 'NOZ %', q.noz, 0, 100, null, (v: number) => v.toFixed(0));
+    dial(g, 362, 292, 66, 'OIL PSI', q.oil, 0, 100, null, (v: number) => v.toFixed(0));
+    {
+      // two hydraulic systems, the tanks and what the present flow leaves in time
+      const on = !sim.sys.fail.hyd && f.powered,
+        lb = fuelPounds(f),
+        ff = Math.max(q.ff, 1),
+        t = lb / ff,
+        cell = (x: number, l: string, v: string, c = W) => {
+          T(g, l, x, 394, C, 15);
+          T(g, v, x, 416, c, 20, 'center', 700);
+        };
+      g.strokeStyle = D;
+      g.lineWidth = 2;
+      L(g, 20, 380, 492, 380);
+      cell(56, 'FF PPH', q.ff.toLocaleString('en'));
+      cell(156, 'FUEL LB', lb.toLocaleString('en'), lb < 1500 ? Y : W);
+      cell(256, 'TIME', f.engines[0].run ? `${Math.floor(t)}+${pad((t % 1) * 60, 2)}` : '-+--');
+      cell(356, 'HYD A', on ? '3050' : f.powered ? '3050' : '0', f.powered ? G : R);
+      cell(456, 'HYD B', on ? '3050' : '0', on ? G : R);
+    }
     T(
       g,
       f.engines[0].ab > 0.05 ? 'AUGMENTOR ON' : f.engines[0].run ? 'ENGINE NORMAL' : 'ENGINE OFF',

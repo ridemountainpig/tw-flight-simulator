@@ -2,6 +2,7 @@
 export * from './instruments-systems';
 export * from './instruments-map';
 export * from './instruments-g1000';
+import { fmc } from './instruments-boeing';
 import { DEG, KT, FT, NM, clamp, wrap, angle, windFrom } from '../core/core';
 import { AIRPORTS } from '../world/airport';
 import type { Sim } from '../main';
@@ -549,7 +550,7 @@ export function pfdBoeing(g: CanvasRenderingContext2D, sim: Sim, k = 1) {
     s = f.speeds();
   g.save();
   g.beginPath();
-  g.rect(16, 72, 92, 320);
+  g.rect(16, 72, 102, 320);
   g.clip();
   g.fillStyle = TAPE;
   g.fillRect(16, 72, 70, 320);
@@ -1116,6 +1117,7 @@ export function mcdu(g, sim, page = sim.sys.mcdu ?? 'F-PLN') {
   // 400 x 340
   const { f, plan, ap } = sim,
     W = 400;
+  if (f.type.maker === 'boeing' || f.type.biz) return fmc(g, sim, page);
   black(g, W, 340);
   const T = (t: string | number, x: number, y: number, c = C.white, s = 17, a = 'left') => text(g, t, x, y, c, s, a),
     row = (i: number) => 58 + i * 42,
@@ -1242,9 +1244,35 @@ export function standby(g: CanvasRenderingContext2D, sim: Sim) {
   g.fillStyle = '#2a323a';
   g.fillRect(0, 22, 55, 194);
   g.fillRect(201, 22, 55, 194);
+  // the scales run past the figures in the middle
+  g.save();
+  g.beginPath();
+  g.rect(0, 22, 55, 194);
+  g.rect(201, 22, 55, 194);
+  g.clip();
+  g.strokeStyle = C.white;
+  g.lineWidth = 1.5;
+  const kt = f.ias / KT,
+    ft = altText(sim);
+  for (let v = Math.ceil((kt - 42) / 10) * 10; v < kt + 42; v += 10) {
+    if (v < 0) continue;
+    const y = 118 + (kt - v) * 2.4;
+    line(g, 47, y, 55, y);
+    if (!(v % 20)) text(g, v, 43, y, C.white, 13, 'right');
+  }
+  for (let v = Math.ceil((ft - 420) / 100) * 100; v < ft + 420; v += 100) {
+    const y = 118 + (ft - v) * 0.24;
+    line(g, 201, y, 208, y);
+    if (!(v % 200)) text(g, v, 253, y, C.white, 12, 'right');
+  }
+  g.restore();
   g.fillStyle = '#000';
   g.fillRect(2, 104, 52, 28);
   g.fillRect(202, 104, 54, 28);
+  g.strokeStyle = C.white;
+  g.lineWidth = 1.5;
+  g.strokeRect(2, 104, 52, 28);
+  g.strokeRect(202, 104, 53, 28);
   text(g, Math.round(f.ias / KT), 50, 119, C.green, 20, 'right');
   text(g, Math.round(altText(sim) / 20) * 20, 253, 119, C.green, 17, 'right');
   g.strokeStyle = C.yellow;

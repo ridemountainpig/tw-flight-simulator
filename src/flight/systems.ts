@@ -308,6 +308,7 @@ export class Systems {
     const h = T.heli ? 0 : Math.max(0, f.altitude),
       packs = this.packs.some(Boolean) && this.air && !this.fail.press; // a hole lets out more than the packs bring in
     this.cabinAlt += clamp((packs ? Math.min(h * 0.19, 2438) : h) - this.cabinAlt, -8 * dt, (packs ? 3 : 25) * dt);
+    this.cabinAlt = Math.min(this.cabinAlt, h); // relief valves let the outside air in
     this.pressure = clamp(((h - this.cabinAlt) / 12000) * 8.6, 0, 8.6);
     if (this.auto) this.page = this.pageFor();
     this.watch();

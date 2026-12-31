@@ -638,7 +638,9 @@ export class UI {
     const port = (k: string, name: string, code: string, list: Choice[], v: string) =>
         `<label class="cell ${k}"><small>${name}<span class="n">${code}</span></small>${pick({ k, note: false, label: name }, list, v)}</label>`,
       ports = AIRPORTS.map((a) => [a.icao, a.short, a.iata] as Choice);
-    H.innerHTML = this.left() + tr`<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
+    H.innerHTML =
+      this.left() +
+      tr`<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
       <div class="paint" role="group" aria-label="塗裝">${LIVERIES[T.id].map((l, i) => `<button data-ui="livery" data-v="${i}" ${press(i === o.livery)} aria-label="${l[0]}" title="${l[0]}"><i style="background:${dye(T, i)}"></i></button>`).join('')}</div></div>
       ${port('from', arrive ? tr('降落機場') : tr('起飛機場'), A.iata, ports, o.from)}${arrive ? '' : `<button class="swap" data-ui="swap" data-v="" aria-label="${tr('對調起飛與目的地')}" title="${tr('對調')}" ${B ? '' : 'disabled'}>${ICON.swap}</button>${port('to', tr('目的地'), B?.iata ?? '', [['', tr('本場飛行')], ...ports.filter((q) => q[0] !== o.from)], o.to ?? '')}`}
       <div class="modes" role="group" aria-label="從哪裡開始">${MODES.map((q) => `<button data-ui="from" data-v="${q[0]}" ${press(q[0] === o.start)}>${q[1]}</button>`).join('')}</div>

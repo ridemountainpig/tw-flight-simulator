@@ -1,5 +1,6 @@
 // The 737-800 flight deck: square displays, radios and the overhead switch panels.
 
+import { eicas, lower } from './instruments-boeing';
 import { round } from './cabin';
 import type { Cockpit } from './cockpit';
 import { clamp, FT } from '../core/core';
@@ -24,7 +25,6 @@ import {
 } from './deck';
 import { zAt, clockFace, W0, NEUTRAL, PALE, rmiFace, flapFace, dialFace, mcp, efis, cdu, quadrant, INK } from './deck-boeing';
 import * as I from './instruments';
-import * as instrumentsSystems from './instruments-systems';
 
 // ---------------------------------------------------------------- 737
 
@@ -145,7 +145,7 @@ export function b737(pit, X) {
     P.knob(m(46), 252, 7, 'FOOT AIR', { c: PALE, at: () => 0, ls: 2.2 });
   }
   // Centre: standby horizon and RMI, engine display, gear, brakes and flaps
-  scr(at(0), 184, pit.sq(instrumentsSystems.eicas), 4);
+  scr(at(0), 184, pit.sq(eicas), 4);
   {
     const c = on(P, at(148), 136);
     pit.screen(c.x, c.y, c.z - 0.006, 14, 0.072, 0.072, 300, (g, m) => I.standby(g, m), { rate: 4, bezel: '#26292b' });
@@ -317,7 +317,7 @@ export function b737(pit, X) {
   cdu(pit, E, 332, 4);
   {
     const c = on(E, 240, 106);
-    pit.screen(c.x, c.y, c.z - 0.003, 47, 0.15, 0.15, 512, pit.sq(instrumentsSystems.systemPage), { rate: 6, bezel: '#3a3e40' });
+    pit.screen(c.x, c.y, c.z - 0.003, 47, 0.15, 0.15, 512, pit.sq(lower), { rate: 6, bezel: '#3a3e40' });
   }
   quadrant(pit, -0.782, 0.575, { c: '#8b9196' });
   B.look(st.low, 7).box(0.46, 0.42, 0.34, 0, -1.25, 0.58);

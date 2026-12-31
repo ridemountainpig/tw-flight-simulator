@@ -118,7 +118,16 @@ function card(p: Page, x: number, y: number, w: number, h: number, c = CARD) {
   p.g.roundRect(x, y, w, h, 8);
   p.g.fill();
 }
-function key(p: Page, x: number, y: number, w: number, h: number, t: string, run: Hot['run'], o: { on?: boolean; c?: string; note?: string } = {}) {
+function key(
+  p: Page,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  t: string,
+  run: Hot['run'],
+  o: { on?: boolean; c?: string; note?: string } = {},
+) {
   card(p, x, y, w, h, o.on ? (o.c ?? '#1f6f9f') : '#24394c');
   fit(p, t, x + w / 2, y + h / 2 - (o.note ? 9 : 0), 20, w - 16, '#fff');
   if (o.note) fit(p, o.note, x + w / 2, y + h - 15, 14, w - 16, o.on ? '#d7f0ff' : SOFT);
@@ -311,7 +320,9 @@ function fault(p: Page) {
     ];
   if (s.sys.fail.gear && !f.onGround && f.gear < 0.95) L.unshift(['gearAlt', tr('重力放輪')]);
   const q = (594 - (L.length - 1) * 10) / L.length;
-  L.forEach(([a, t], i) => key(p, 22 + i * (q + 10), y, q, 50, t, () => s.ui.on(a), { on: a === 'gearAlt' || (a === 'surprise' && s.surprise > 0) }));
+  L.forEach(([a, t], i) =>
+    key(p, 22 + i * (q + 10), y, q, 50, t, () => s.ui.on(a), { on: a === 'gearAlt' || (a === 'surprise' && s.surprise > 0) }),
+  );
 }
 
 /** Where the aircraft is on its way, the weather and the route. */

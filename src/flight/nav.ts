@@ -468,7 +468,9 @@ export function copilot(sim: Sim, dt: number) {
     ap.path = !plan.circle && plan.phase !== 'climb' && want < plan.cruise - 1 && gap < 60 && want > plan.floor();
     if (T.turbo && !['approach'].includes(plan.phase))
       sys.pwr = sys.pwr === 'TO' && f.agl < 460 && f.v[1] > 0 ? 'TO' : ap.vert === 'CLB' || gap > 90 ? 'CLB' : 'CRZ';
-    if (plan.steep > 0.06 && !T.prop && !T.heli && !T.turbo) c.spoilers = gap < -250 && c.flaps < 2 && f.agl > 600 ? 0.7 : 0;
+    if ((plan.steep > 0.06 || (sys.fail.press && !T.small)) && !T.prop && !T.heli && !T.turbo)
+      c.spoilers = gap < -250 && c.flaps < 2 && f.agl > 600 ? 0.7 : 0;
+    else if (!T.prop && !T.heli && !T.turbo && c.spoilers === 0.7) c.spoilers = 0;
     if (ap.path) {
       ap.vert = 'VS';
       ap.sel.vs = Math.min(0, clamp(gap * 0.05, -11, 9) - slope);

@@ -1,7 +1,7 @@
 // Displays of the business jets: flight instruments across a whole screen, map with engine column, messages with a system drawing.
 import { DEG, KT, FT, NM, clamp, wrap } from '../core/core';
 import * as I from './instruments';
-import * as instrumentsSystems from './instruments-systems';
+import { lower } from './instruments-boeing';
 import type { Sim } from '../main';
 
 type G = CanvasRenderingContext2D;
@@ -292,7 +292,7 @@ export function pfd(g: G, sim: Sim, w: number, h: number, { relief = true, maker
     ry = tall ? h * 0.775 : h * 0.825,
     hd = f.heading;
   g.save();
-  g.fillStyle = relief && !tall ? 'rgba(8,12,16,.60)' : 'rgba(0,0,0,0)';
+  g.fillStyle = relief && !tall ? 'rgba(8,12,16,.88)' : 'rgba(0,0,0,0)';
   g.beginPath();
   g.arc(cx, ry, R + 5, 0, 7);
   g.fill();
@@ -460,7 +460,8 @@ export function engines(
 /** Gear, flaps and speed brake as a strip. */
 function config(g: G, sim: Sim, x: number, y: number, w: number) {
   const f = sim.f,
-    ty = f.type;
+    ty = f.type,
+    s = Math.max(1, w / 330);
   for (const [k, q] of [
     [0.2, 1],
     [0.5, 0],
@@ -469,18 +470,25 @@ function config(g: G, sim: Sim, x: number, y: number, w: number) {
     const c = f.gear > 0.95 ? C.green : f.gear < 0.05 ? C.grey : C.amber;
     g.strokeStyle = c;
     g.lineWidth = 2;
-    g.strokeRect(x + w * k - 21, y - 13, 42, 26);
-    T(g, f.gear > 0.95 ? 'DN' : f.gear < 0.05 ? 'UP' : '▨', x + w * k, y, c, 18);
-    if (q === 0) T(g, 'GEAR', x + w * k, y - 25, C.white, 15);
+    g.strokeRect(x + w * k - 23 * s, y - 14 * s, 46 * s, 28 * s);
+    T(g, f.gear > 0.95 ? 'DN' : f.gear < 0.05 ? 'UP' : '▨', x + w * k, y, c, 18 * s);
+    if (q === 0) T(g, 'GEAR', x + w * k, y - 27 * s, C.white, 15 * s);
   }
-  T(g, `FLAPS ${ty.flapName[f.controls.flaps]}`, x + w * 0.27, y + 38, Math.abs(f.flap - f.controls.flaps) > 0.05 ? C.cyan : C.green, 20);
+  T(
+    g,
+    `FLAPS ${ty.flapName[f.controls.flaps]}`,
+    x + w * 0.27,
+    y + 40 * s,
+    Math.abs(f.flap - f.controls.flaps) > 0.05 ? C.cyan : C.green,
+    19 * s,
+  );
   T(
     g,
     f.spoil > 0.05 ? `SPD BRK ${Math.round(f.spoil * 100)}` : f.controls.armed ? 'SPLR ARM' : 'SPLR 0',
     x + w * 0.76,
-    y + 38,
+    y + 40 * s,
     f.spoil > 0.05 ? C.amber : C.green,
-    18,
+    17 * s,
   );
 }
 /** Messages: warnings red, cautions amber, the rest cyan. */
@@ -545,12 +553,12 @@ export function profile(g: G, sim: Sim, x: number, y: number, w: number, h: numb
 /** Map filling a window of any shape. */
 export function map(g: G, sim: Sim, x: number, y: number, w: number, h: number) {
   inside(g, x, y, w, h, () => {
-    const k = Math.max(w, h) / 512;
+    const k = Math.min(w, h) / 470;
     g.fillStyle = C.back;
     g.fillRect(x, y, w, h);
-    g.translate(x + (w - 512 * k) / 2, y + (h - 512 * k) * (h > w ? 0.5 : 0.35));
+    g.translate(x, y);
     g.scale(k, k);
-    I.navigation(g, sim, 512, 512, { boeing: true });
+    I.navigation(g, sim, w / k, h / k, { boeing: true });
   });
 }
 /** System drawing in a window. */
@@ -561,7 +569,7 @@ export function synoptic(g: G, sim: Sim, x: number, y: number, w: number, h: num
     g.fillRect(x, y, w, h);
     g.translate(x + (w - 512 * k) / 2, y + (h - 512 * k) / 2);
     g.scale(k, k);
-    instrumentsSystems.systemPage(g, sim);
+    lower(g, sim);
   });
 }
 
@@ -581,14 +589,14 @@ export function mapScreen(g: G, sim: Sim, w: number, h: number) {
 /** The business jet screen with crew messages, weight and configuration. */
 export function systemScreen(g: G, sim: Sim, w: number, h: number) {
   const e = w * 0.33;
-  messages(g, sim, 0, 0, e, h * 0.52);
+  messages(g, sim, 0, 0, e, h * 0.52, Math.max(21, w * 0.021));
   g.fillStyle = '#05080b';
   g.fillRect(0, h * 0.52, e, h * 0.48);
   config(g, sim, 0, h * 0.6, e);
-  T(g, `GWT ${Math.round((sim.f.mass * 2.2046) / 100) * 100} LB`, e / 2, h * 0.76, C.white, 19);
-  T(g, `CABIN ${Math.round(sim.sys.cabinAlt / FT / 100) * 100} FT`, e / 2, h * 0.82, C.white, 19);
-  T(g, `ΔP ${sim.sys.pressure.toFixed(1)} PSI`, e / 2, h * 0.88, C.white, 19);
-  T(g, `TAT ${Math.round(sim.sys.oat + sim.f.mach ** 2 * 45)}°C`, e / 2, h * 0.94, C.white, 19);
+  T(g, `GWT ${Math.round((sim.f.mass * 2.2046) / 100) * 100} LB`, e / 2, h * 0.76, C.white, w * 0.019);
+  T(g, `CABIN ${Math.round(sim.sys.cabinAlt / FT / 100) * 100} FT`, e / 2, h * 0.82, C.white, w * 0.019);
+  T(g, `ΔP ${sim.sys.pressure.toFixed(1)} PSI`, e / 2, h * 0.88, C.white, w * 0.019);
+  T(g, `TAT ${Math.round(sim.sys.oat + sim.f.mach ** 2 * 45)}°C`, e / 2, h * 0.94, C.white, w * 0.019);
   synoptic(g, sim, e, 0, w - e, h);
   g.strokeStyle = C.grey;
   g.lineWidth = 3;

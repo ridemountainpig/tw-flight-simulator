@@ -1051,7 +1051,8 @@ function plumbing(
     .box(R * 0.2, R * 0.24, R * 0.14, -side * r * 0.9, -len * 0.24, -r * 0.8)
     .look('#c8412c', 0)
     .box(R * 0.1, R * 0.05, R * 0.02, 0, -len * 0.31, r + R * 0.15);
-  for (const k of [-1, 0, 1]) S.look(steel, 0).tube([k * R * 0.1, -len * 0.34, r + R * 0.1], [k * R * 0.1, -len * 0.34, r + R * 0.19], R * 0.03, R * 0.03, 6);
+  for (const k of [-1, 0, 1])
+    S.look(steel, 0).tube([k * R * 0.1, -len * 0.34, r + R * 0.1], [k * R * 0.1, -len * 0.34, r + R * 0.19], R * 0.03, R * 0.03, 6);
   // bright metal pipes down the cylinder
   for (const [x, c] of [
     [-0.18, '#a9b0b3'],
@@ -1079,7 +1080,13 @@ function plumbing(
         at = (k: number) => c + i * w * k;
       // the pack: stator and rotor discs inside the rim, the carrier that holds them, and a ring of pistons
       for (let k = 0; k < 4; k++)
-        S.look(k % 2 ? '#2b2a29' : '#4a4644', 3).tube([at(0.1 + k * 0.085), -len, a], [at(0.17 + k * 0.085), -len, a], R * (k % 2 ? 0.46 : 0.49), R * (k % 2 ? 0.46 : 0.49), 22);
+        S.look(k % 2 ? '#2b2a29' : '#4a4644', 3).tube(
+          [at(0.1 + k * 0.085), -len, a],
+          [at(0.17 + k * 0.085), -len, a],
+          R * (k % 2 ? 0.46 : 0.49),
+          R * (k % 2 ? 0.46 : 0.49),
+          22,
+        );
       S.look('#7a7468', 0).tube([at(0.45), -len, a], [at(0.54), -len, a], R * 0.44, R * 0.4, 22);
       for (let k = 0; k < n; k++) {
         const t = (k / n) * 6.2832 + 0.3,
@@ -1102,7 +1109,12 @@ function bay(D: Shape, R: number, drop: number, small: boolean) {
     back = -R * (small ? 1.15 : 1.6),
     y = -drop - 0.012;
   D.look('#15171a', 3).quad([-w, y, back], [w, y, back], [w, y, front], [-w, y, front]);
-  D.look('#0a0b0c', 3).quad([-w * 0.72, y - 0.004, back * 0.86], [w * 0.72, y - 0.004, back * 0.86], [w * 0.72, y - 0.004, front * 0.8], [-w * 0.72, y - 0.004, front * 0.8]);
+  D.look('#0a0b0c', 3).quad(
+    [-w * 0.72, y - 0.004, back * 0.86],
+    [w * 0.72, y - 0.004, back * 0.86],
+    [w * 0.72, y - 0.004, front * 0.8],
+    [-w * 0.72, y - 0.004, front * 0.8],
+  );
   for (let i = 0; i < 6; i++) {
     const z = back + ((front - back) * (i + 0.5)) / 6;
     D.look('#6f7358', 0).box(w * 2, 0.012, R * 0.05, 0, y - 0.016, z);
@@ -1263,7 +1275,10 @@ export function leg(type: AircraftType, x: number | boolean, z: number, front: b
     for (const [L, look] of [
       [P, ['#1d1e20', 3]],
       [M, ['#d4d8da', 0]],
-      [M.map(([a, b]) => [-a, b]).slice(0, fine && !front && !T.biz ? 4 : undefined), [fine ? '#8a8780' : '#a7acaf', 0]] /* open on the side of the brake, and dusty */,
+      [
+        M.map(([a, b]) => [-a, b]).slice(0, fine && !front && !T.biz ? 4 : undefined),
+        [fine ? '#8a8780' : '#a7acaf', 0],
+      ] /* open on the side of the brake, and dusty */,
     ]) {
       W.look(...(look as [any, any]));
       sheet(W, n, L.length - 1, (u, v) => {
@@ -1332,7 +1347,8 @@ export function leg(type: AircraftType, x: number | boolean, z: number, front: b
         D.look('#b9b6a4', 0).tube([e, -v * h, g], [e, -v * h, -g], 0.018 * k, 0.018 * k, 6);
       }
       for (const q of [0.3, -0.3]) D.look('#c3c0ad', 0).tube([y, -h * 0.03, q * d], [y, -h * 0.95, q * d * 0.9], 0.014 * k, 0.014 * k, 6);
-      for (const q of [0.38, 0, -0.38]) D.look('#7d8386', 0).tube([y, -0.01, q * d - 0.05 * k], [y, -0.01, q * d + 0.05 * k], 0.035 * k, 0.035 * k, 8);
+      for (const q of [0.38, 0, -0.38])
+        D.look('#7d8386', 0).tube([y, -0.01, q * d - 0.05 * k], [y, -0.01, q * d + 0.05 * k], 0.035 * k, 0.035 * k, 8);
       D.look('#b8392b', 0).tube([at + f * 0.015, -h, d * 0.43], [at + f * 0.015, -h, -d * 0.43], 0.012 * k, 0.012 * k, 5);
     }
   };

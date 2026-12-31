@@ -1922,7 +1922,13 @@ export class Sim {
     const h = this.point(e.clientX, e.clientY),
       i = h?.item;
     const o = !i && this.cams.near && this.glass(e);
-    $('view').style.cursor = i ? (i.drag ? 'ns-resize' : 'pointer') : o && o.s === this.cams.near.o && touch(o.s.cv, o.u, o.v) ? 'pointer' : '';
+    $('view').style.cursor = i
+      ? i.drag
+        ? 'ns-resize'
+        : 'pointer'
+      : o && o.s === this.cams.near.o && touch(o.s.cv, o.u, o.v)
+        ? 'pointer'
+        : '';
     this.ui.tip(i ? this.describe(h) : null, e.clientX, e.clientY);
   }
   describe(h) {
@@ -1946,8 +1952,7 @@ export class Sim {
       if (t < 0.05) continue;
       const x = a.x + d.x * t,
         y = a.y + d.y * t;
-      if (Math.abs(x) < s.w / 2 && Math.abs(y) < s.h / 2 && (!best || t < best.t))
-        best = { t, s, u: x / s.w + 0.5, v: 0.5 - y / s.h };
+      if (Math.abs(x) < s.w / 2 && Math.abs(y) < s.h / 2 && (!best || t < best.t)) best = { t, s, u: x / s.w + 0.5, v: 0.5 - y / s.h };
     }
     return best;
   }

@@ -1,5 +1,6 @@
 // Flight decks. Panels are drawn from a description of their switches, so every switch can be seen, clicked and read back.
 // Cockpit frame: x left, y up, z forward, metres, origin on the centreline at the pilot's eye height.
+import { eicas } from './instruments-boeing';
 import { THREE, V, DEG, KT, FT, clamp, smooth, mix, wrap, canvas, material, texture, lean, LITE, white, Shape, OVER } from '../core/core';
 import * as S from '../render/shaders';
 import * as I from './instruments';
@@ -2027,15 +2028,7 @@ export class Cockpit {
           this.duo(I.pfdBoeing, (g, m) => this.clockPage(g, m)),
           { rate: k > 0 ? 1 : 5 },
         );
-        S0(
-          k * 0.255,
-          y - 0.005,
-          0.33,
-          0.21,
-          1024,
-          k > 0 ? this.duo(nd, instrumentsSystems.eicas) : this.duo(instrumentsSystems.eicas, nd),
-          { rate: k > 0 ? 3 : 7 },
-        );
+        S0(k * 0.255, y - 0.005, 0.33, 0.21, 1024, k > 0 ? this.duo(nd, eicas) : this.duo(eicas, nd), { rate: k > 0 ? 3 : 7 });
       }
       S0(0, y + 0.045, 0.09, 0.09, 256, (g, m) => I.standby(g, m), { rate: 4 });
       this.screen(
@@ -2056,7 +2049,7 @@ export class Cockpit {
         S0(k * X(0.68), y, 0.188, 0.188, 512, this.sq(I.pfdBoeing), { rate: k > 0 ? 1 : 3 });
         S0(k * X(0.475), y, 0.188, 0.188, 512, this.sq(nd), { rate: k > 0 ? 3 : 7 });
       }
-      S0(0.16, y, 0.188, 0.188, 512, this.sq(instrumentsSystems.eicas), { rate: 4 });
+      S0(0.16, y, 0.188, 0.188, 512, this.sq(eicas), { rate: 4 });
       this.screen(0, -0.66, 0.885, 34, 0.17, 0.16, 512, this.sq(instrumentsSystems.systemPage), { rate: 6 });
       S0(0.02, y + 0.03, 0.082, 0.082, 256, (g, m) => I.standby(g, m), { rate: 4 });
       this.gearPanel(-0.12, y - 0.005, dz(y) - 0.012, t, false);
