@@ -478,7 +478,7 @@ const tone = (c, k: number) =>
         .padStart(2, '0'),
     )
     .join('');
-/** What is fixed to the window posts and the glass: assist handles, the balls that show where to sit, the compass card and the heater leads. */
+/** What is fixed to the window posts and the glass: assist handles, the balls that show where to sit and the compass card. */
 function posts(pit: Cockpit, X: (v: number) => number, { win, sill, roof, A }: { win: Windows; sill: P3[]; roof: P3[]; A: boolean }) {
   const B = pit.body,
     N = inward(sill, roof, win.panes),
@@ -486,8 +486,7 @@ function posts(pit: Cockpit, X: (v: number) => number, { win, sill, roof, A }: {
       V(...sill[i])
         .lerp(V(...roof[i]), t)
         .addScaledVector(N[i], off),
-    side = win.panes[0].to,
-    wires = new Shape();
+    side = win.panes[0].to;
   for (const s of [1, -1]) {
     // assist handle on the post beside the windscreen, turned towards its pilot
     const eye = V(X(0.5), 0, 0.05),
@@ -507,33 +506,7 @@ function posts(pit: Cockpit, X: (v: number) => number, { win, sill, roof, A }: {
       { sides: 14, steps: 8 },
     );
     for (const e of ends) B.look('#33383c', 0).tube(flip(e), flip(e.clone().addScaledVector(out, 0.008)), 0.021, 0.018, 16);
-    // heater leads and their terminal blocks, printed in the glass of the windscreen
-    const pane = (u: number, v: number) => {
-      const p = V(...sill[0])
-        .lerp(V(...sill[side]), u)
-        .lerp(V(...roof[0]).lerp(V(...roof[side]), u), v)
-        .addScaledVector(N[side], 0.004);
-      return flip(p) as [number, number, number];
-    };
-    wires.look('#93a3ad', 5);
-    for (const v of [0.66, 0.53]) {
-      const lead = (...q: [number, number][]) => {
-        for (let i = 0; i < q.length - 1; i++) wires.tube(pane(...q[i]), pane(...q[i + 1]), 0.00035, 0.00035, 4, false);
-      };
-      lead(
-        [0.92, v + 0.012],
-        [0.8, v + 0.012],
-        [0.8, v + 0.045],
-        [0.735, v + 0.045],
-        [0.735, v - 0.045],
-        [0.8, v - 0.045],
-        [0.8, v - 0.012],
-        [0.92, v - 0.012],
-      );
-      for (let i = 0; i < 7; i++) lead([0.747, v + 0.03 - i * 0.01], [0.788, v + 0.03 - i * 0.01]);
-    }
   }
-  pit.glassed(wires);
   // Centre post: the three balls line up when the eyes are where they should be; under them the compass card
   const c = at(0, 0.47, 0.052),
     up = V(...roof[0])

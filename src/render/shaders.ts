@@ -209,8 +209,9 @@ in vec3 position;         // x, z from 0 to 1 and 1 in y for the skirt
 uniform sampler2D uHeight;
 uniform vec4 uTile;       // west and north edge in km, size in km, cells
 ${place}
-out vec3 vRel; out vec2 vUv; out vec2 vP;
+out vec3 vRel; out vec2 vUv; out vec2 vP; out float vSkirt;
 void main() {
+  vSkirt = position.y;
   ivec2 c = ivec2(position.xz * 256.0 + 0.5);
   float size = uTile.z * 1000.0;
   vec2 wide = (position.xz - 0.5) * size * 1.002 + size * 0.5;
@@ -220,7 +221,7 @@ void main() {
 }`;
 export const terrainFragment = /* glsl */ `
 ${lit}
-in vec3 vRel; in vec2 vUv; in vec2 vP; uniform vec4 uOpen; // edges with open sea beyond: west, north, east, south
+in vec3 vRel; in vec2 vUv; in vec2 vP; in float vSkirt; uniform vec4 uOpen; // edges with open sea beyond: west, north, east, south
 uniform sampler2D uMap; uniform sampler2D uMask; uniform sampler2D uSlope;
 uniform sampler2D uPaint0; uniform sampler2D uPaint1; uniform sampler2D uPaint2; uniform sampler2D uPaint3; uniform vec3 uFine; // the eye, wrapped every 310 m
 uniform vec2 uSnow; uniform vec3 uPaintAt0; uniform vec3 uPaintAt1; uniform vec3 uPaintAt2; uniform vec3 uPaintAt3;  // centre from the camera, size
@@ -237,7 +238,8 @@ void main() {
   vec3 tex = texture(uMap, vUv).rgb;
   vec3 mask = texture(uMask, vUv).rgb;
   float water = smoothstep(0.35, 0.65, mask.r);
-  float e, hard = 0.0, left = 1.0; // the finest level that covers the point, and coarser ones only where it runs out
+  if (vSkirt > 0.001 && water > 0.5) discard; // the sea is level, so it has no gap to hide, and the hanging edge would show as a striped wall
+  float e, hard = 0.0, slab = 0.0, left = 1.0; // the finest level that covers the point, and coarser ones only where it runs out
   vec4 pt = vec4(0.0), a = paint(uPaint0, uPaintAt0, e); pt += a * e; left -= e;
   if (left > 0.002) { a = paint(uPaint1, uPaintAt1, e); pt += a * e * left; left *= 1.0 - e; }
   if (left > 0.002) { a = paint(uPaint2, uPaintAt2, e); pt += a * e * left; left *= 1.0 - e; }
@@ -287,7 +289,7 @@ void main() {
   float leaves = uSnow.y * smoothstep(900.0, 1900.0, high) * smoothstep(3300.0, 2700.0, high) * smoothstep(0.42, 0.7, f0 + f1 * 0.6 + 0.5) * (1.0 - water); day = mix(day, vec3(day.g * 1.9, day.g * 1.05, day.g * 0.35), leaves * 0.6);
   float snow = smoothstep(uSnow.x - 160.0, uSnow.x + 260.0, high + (f0 * 700.0 + f1 * 260.0)) * smoothstep(0.42, 0.74, n.y + f1 * 0.25) * (1.0 - water); day = mix(day, vec3(0.62, 0.66, 0.72) * (0.92 + 0.3 * f1), snow * 0.94);
   if (pt.a > 0.003) {
-    vec3 c = pow(pt.rgb / pt.a, vec3(2.2)); float pale = smoothstep(0.10, 0.22, c.g), white = 1.0 - 0.65 * smoothstep(0.38, 0.55, c.g); c *= max(1.0 + white * (f2 * mix(0.08, 0.20, pale) + f3 * mix(0.09, 0.20, pale) + f5 * mix(0.13, 0.20, pale) + f4 * mix(0.75, 0.80, pale)), 0.3); c *= 1.0 - 0.30 * white * pale * smoothstep(0.17, 0.30, f3 + f5 * 0.5) * smoothstep(0.05, 0.12, f2 + 0.1); /* oil and tyre marks */
+    vec3 c = pow(pt.rgb / pt.a, vec3(2.2)); float pale = smoothstep(0.10, 0.22, c.g); slab = pale * pt.a; float white = 1.0 - 0.65 * smoothstep(0.38, 0.55, c.g); c *= max(1.0 + white * (f2 * mix(0.08, 0.20, pale) + f3 * mix(0.09, 0.20, pale) + f5 * mix(0.13, 0.20, pale) + f4 * mix(0.75, 0.80, pale)), 0.3); c *= 1.0 - 0.30 * white * pale * smoothstep(0.17, 0.30, f3 + f5 * 0.5) * smoothstep(0.05, 0.12, f2 + 0.1); /* oil and tyre marks */
     day = mix(day, c, pt.a); hard = pt.a; n = normalize(mix(n, vec3(0.0, 1.0, 0.0), pt.a * 0.5));
   }
   float mu = uSun.y;
@@ -296,9 +298,9 @@ void main() {
   float ndl = max(mix(mu, dot(n, uSun), 0.72), 0.0) * smoothstep(-0.02, 0.05, mu);
   vec3 ambient = skyFill(mu);
   day *= 1.0 - uWet * 0.35 * (1.0 - water);
-  vec3 c = day * (sun * ndl * 2.3 * shade + (ambient * (0.45 + 0.2 * n.y) + vec3(dot(ambient, vec3(0.45, 0.45, 0.10))) * vec3(1.06, 1.0, 0.92) * 0.75 * smoothstep(0.34, 0.08, mu) * smoothstep(-0.12, 0.0, mu)) /* a low sun leaves the open sky as the main light on level ground */ + lampOn(vRel) + fireOn(vRel) + vec3(1.0, 0.80, 0.56) * hard * uNight * 0.075 * smoothstep(0.12, 0.30, day.g));
+  vec3 c = day * (sun * ndl * 2.3 * shade + (ambient * (0.45 + 0.2 * n.y) + vec3(dot(ambient, vec3(0.45, 0.45, 0.10))) * vec3(1.06, 1.0, 0.92) * 0.75 * smoothstep(0.34, 0.08, mu) * smoothstep(-0.12, 0.0, mu)) /* a low sun leaves the open sky as the main light on level ground */ + lampOn(vRel) + fireOn(vRel) + vec3(1.0, 0.80, 0.56) * hard * uNight * 0.075 * slab);
   if (hard * uNight > 0.0) { // street lamps over the roads and car parks on the town side
-    float street = hard * smoothstep(0.93, 0.80, day.b / max(day.r, 1e-4)) * step(day.r, 0.22) * smoothstep(0.52, 0.66, day.b / max(day.r, 1e-4)); vec2 q = p / 0.036 + vec2(f0, f1) * 0.5; q = fract(vec2(q.x, q.y + 0.5 * mod(floor(q.x), 2.0))) - 0.5;
+    float street = hard * (1.0 - slab) * smoothstep(0.93, 0.80, day.b / max(day.r, 1e-4)) * step(day.r, 0.22) * smoothstep(0.52, 0.66, day.b / max(day.r, 1e-4)); vec2 q = p / 0.036 + vec2(f0, f1) * 0.5; q = fract(vec2(q.x, q.y + 0.5 * mod(floor(q.x), 2.0))) - 0.5;
     c += day * vec3(1.0, 0.76, 0.46) * street * uNight * (0.11 + 0.42 * exp(-dot(q, q) * 11.0));
   }
   if (hard * uWet > 0.0) { // a film of water, puddles in the hollows, rings where drops land
