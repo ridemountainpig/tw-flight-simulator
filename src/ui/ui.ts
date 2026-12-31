@@ -7,6 +7,7 @@ import * as instrumentsMap from '../cockpit/instruments-map';
 import { VIEWS, quick } from '../render/cameras';
 import { RACES, PHOTOS, clock } from '../play/events';
 import { CHALLENGES, LESSONS, LICENCES, licence, jobs, save, logbook } from '../play/play';
+import { faults } from '../play/faults';
 import { PLACES } from '../core/places';
 import { rotate } from '../flight/physics';
 import { mapped } from '../world/terrain';
@@ -1288,22 +1289,7 @@ export class UI {
     if (k === 'crew')
       h = tr`<div class="stack">${s.pilot.full ? btn(tr('我來飛'), 'auto', 0 as any, 'class="main"') : btn(tr('自動飛完這一趟'), 'auto', 1 as any, `class="main" ${s.flyable ? '' : 'disabled'}`)}</div><p style="margin-top:8px"><small>自動操作會做檢查表、後推、滑行、起飛、沿航路飛、降落，再滑到停機位。你一動操縱桿就會交還給你。</small></p>${toggle(tr('自動駕駛時協助'), 'opt', 'copilot', s.set.copilot, tr('沿航路飛時代為調高度、收放襟翼與起落架'))}${toggle(tr('負責塔台通話'), 'opt', 'radio', s.set.radio)}${T.heli ? toggle(tr('穩定系統'), 'opt', 'easy', s.set.easy, tr('放開桿子會自己停在空中並保持高度。關掉就要全程手動平衡，非常難')) : toggle(tr('輔助配平'), 'opt', 'easy', s.set.easy, tr('放開操縱桿時，傳統操縱盤的飛機也會保持姿態'))}${toggle(tr('滑行箭頭'), 'opt', 'guide', s.set.guide)}`;
     if (k === 'fail') {
-      const n = f.engines.length,
-        F = [
-          ...f.engines.flatMap((e, i) => [
-            ['engine' + (i + 1), T.prop ? tr('發動機停車') : tr`${i + 1} 號發動機停車`],
-            ...(T.prop ? [] : [['fire' + (i + 1), tr`${i + 1} 號發動機起火`]]),
-          ]),
-          ...(T.prop
-            ? []
-            : [
-                ['hyd', tr('液壓系統失壓')],
-                ['elec', tr('發電機故障')],
-              ]),
-          ...(T.small || T.heli ? [] : [['press', tr('客艙失壓')]]),
-          ...(T.fixedGear ? [] : [['gear', tr('起落架放不下來')]]),
-        ];
-      void n;
+      const F = faults(f);
       h = tr`<p><small>選擇要發生的故障，再照警告畫面處理。</small></p>${F.map(([a, b]) => toggle(b, 'fail', a, s.sys.fail[a])).join('')}${s.sys.fail.gear && !f.onGround && f.gear < 0.95 ? `<div class="row" style="margin-top:12px">${btn(tr('重力放輪'), 'gearAlt', '', 'class="main"')}</div>` : ''}<div class="row" style="margin-top:12px">${btn(tr('鳥擊'), 'birds')}${btn(tr('60 秒內隨機故障'), 'surprise')}${btn(tr('全部修好'), 'repair')}</div>`;
     }
     if (k === 'find')

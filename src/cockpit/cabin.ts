@@ -4,6 +4,7 @@ import { ceiling, inward } from './windows';
 import type { Windows } from './windows';
 import type { Cockpit } from './cockpit';
 import { tr } from '../core/lang';
+import { tablet } from './tablet';
 
 type P3 = number[];
 const GRID0 = [-1.4, -1.35, -1.4],
@@ -1069,110 +1070,4 @@ export function fittings(pit: Cockpit, X, o) {
     }
 }
 
-/** The electronic flight bag beside the pilot. */
-export function tablet(g, m, w, h, seat?: boolean) {
-  const { f, plan } = m,
-    k = w / 640;
-  g.save();
-  g.scale(k, k);
-  const W = 640,
-    H = h / k,
-    F = '"B612", Arial, sans-serif',
-    T = (t: string, x: number, y: number, s: number, c = '#e9eef2', a = 'left', b = 600) => {
-      g.font = `${b} ${s}px ${F}`;
-      g.textAlign = a;
-      g.textBaseline = 'middle';
-      g.fillStyle = c;
-      g.fillText(t, x, y);
-    };
-  g.fillStyle = '#0e1620';
-  g.fillRect(0, 0, W, H);
-  g.fillStyle = '#16344f';
-  g.fillRect(0, 0, W, 50);
-  T(seat ? tr('航程') : 'EFB', 16, 26, 22, '#7fd0ff', 'left', 700);
-  T(m.callsign ?? '', 90, 26, 22);
-  T(clockText(m), W - 16, 26, 22, '#cfe9ff', 'right');
-  const from = plan?.from?.icao ?? '----',
-    to = plan?.to?.icao ?? '----';
-  T(from, 22, 92, 44, '#ffffff', 'left', 700);
-  T(to, W - 22, 92, 44, '#ffffff', 'right', 700);
-  const left = plan ? plan.left(f) : 0,
-    all = Math.max(1, plan?.length ?? 1),
-    t = Math.min(1, Math.max(0, 1 - left / all));
-  g.strokeStyle = '#365a78';
-  g.lineWidth = 6;
-  g.beginPath();
-  g.moveTo(170, 92);
-  g.lineTo(W - 170, 92);
-  g.stroke();
-  g.strokeStyle = '#4fc3ff';
-  g.beginPath();
-  g.moveTo(170, 92);
-  g.lineTo(170 + (W - 340) * t, 92);
-  g.stroke();
-  g.fillStyle = '#fff';
-  g.beginPath();
-  g.arc(170 + (W - 340) * t, 92, 9, 0, 7);
-  g.fill();
-  const cell = (x: number, y: number, n: string, v: string) => {
-    g.fillStyle = '#152230';
-    g.beginPath();
-    g.roundRect(x, y, 190, 66, 8);
-    g.fill();
-    T(n, x + 12, y + 17, 15, '#8fa9bd');
-    T(v, x + 12, y + 45, 25);
-  };
-  const gs = Math.max(f.gs, 60),
-    min = left / gs / 60;
-  cell(22, 130, tr('剩餘距離'), `${(left / 1852).toFixed(0)} NM`);
-  cell(224, 130, tr('預計剩餘'), `${Math.floor(min / 60)}:${String(Math.floor(min % 60)).padStart(2, '0')}`);
-  cell(426, 130, tr('油量'), `${Math.round(f.fuel).toLocaleString()} kg`);
-  const wx = m.weather;
-  cell(22, 206, tr('風'), `${String(Math.round(wx.from)).padStart(3, '0')}° / ${Math.round(wx.wind)} kt`);
-  cell(224, 206, tr('氣壓'), `${m.sys.baro} hPa`);
-  cell(426, 206, tr('目的地跑道'), m.arr?.name ?? '--');
-  g.save();
-  g.beginPath();
-  g.roundRect(22, 284, 594, H - 300, 8);
-  g.clip();
-  g.fillStyle = '#0a1a26';
-  g.fillRect(22, 284, 594, H - 300);
-  if (plan?.points?.length) {
-    const q = [plan.origin, ...plan.points.map((p) => [p.x, p.z]), [f.p[0], f.p[2]]],
-      xs = q.map((p) => p[0]),
-      zs = q.map((p) => p[1]),
-      x0 = Math.min(...xs),
-      x1 = Math.max(...xs),
-      z0 = Math.min(...zs),
-      z1 = Math.max(...zs),
-      s = Math.min(540 / Math.max(1, x1 - x0), (H - 344) / Math.max(1, z1 - z0)),
-      X = (x: number) => 319 + (x - (x0 + x1) / 2) * s,
-      Y = (z: number) => 284 + (H - 300) / 2 + (z - (z0 + z1) / 2) * s;
-    g.strokeStyle = '#ff70f0';
-    g.lineWidth = 3;
-    g.beginPath();
-    q.slice(0, -1).forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, X(p[0]), Y(p[1])));
-    g.stroke();
-    for (const p of plan.points) {
-      g.fillStyle = '#fff';
-      g.beginPath();
-      g.arc(X(p.x), Y(p.z), 3.5, 0, 7);
-      g.fill();
-    }
-    g.save();
-    g.translate(X(f.p[0]), Y(f.p[2]));
-    g.rotate(f.heading);
-    g.fillStyle = '#ffd23a';
-    g.beginPath();
-    g.moveTo(0, -13);
-    g.lineTo(9, 10);
-    g.lineTo(0, 5);
-    g.lineTo(-9, 10);
-    g.fill();
-    g.restore();
-  }
-  g.restore();
-  g.restore();
-}
-const clockText = (m) => `${String(((m.minuteOfDay / 60) | 0) % 24).padStart(2, '0')}:${String((m.minuteOfDay % 60) | 0).padStart(2, '0')}`;
 export { Shape, texture };

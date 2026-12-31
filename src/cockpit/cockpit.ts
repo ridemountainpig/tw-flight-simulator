@@ -5,7 +5,8 @@ import * as S from '../render/shaders';
 import * as I from './instruments';
 import * as instrumentsMap from './instruments-map';
 import * as instrumentsSystems from './instruments-systems';
-import { filled, GRID, Sunbeam, round, pipe, rim, screw, post, seat, glazing, fittings, tablet } from './cabin';
+import { filled, GRID, Sunbeam, round, pipe, rim, screw, post, seat, glazing, fittings } from './cabin';
+import { tablet } from './tablet';
 import { profile } from './instruments-airbus';
 import type { Foot } from './instruments-airbus';
 import { STYLE, tone } from './deck';
@@ -2863,6 +2864,12 @@ export class Cockpit {
       .makeRotationFromQuaternion(new THREE.Quaternion(...q))
       .multiply(new THREE.Matrix4().makeTranslation(-eyeAt.x, -eyeAt.y, -eyeAt.z));
   }
+  paint(o) {
+    o.dark = false;
+    o.g.setTransform(1, 0, 0, 1, 0, 0);
+    o.draw(o.g, this.sim, o.cv.width, o.cv.height);
+    o.tex.needsUpdate = true;
+  }
   refresh(everything = false) {
     const sim = this.sim,
       s = sim.sys,
@@ -2888,10 +2895,7 @@ export class Cockpit {
         }
         continue;
       }
-      o.dark = false;
-      o.g.setTransform(1, 0, 0, 1, 0, 0);
-      o.draw(o.g, sim, o.cv.width, o.cv.height);
-      o.tex.needsUpdate = true;
+      this.paint(o);
     }
     if (everything || this.beat % 6 === 0) {
       let flip = '';

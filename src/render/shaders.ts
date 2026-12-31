@@ -187,6 +187,10 @@ const lamp = /* glsl */ `
 uniform vec3 uLampPos; uniform vec3 uLampDir; uniform float uLamp;
 uniform vec4 uFire; // light of the afterburner: place from the camera, strength
 vec3 fireOn(vec3 rel) { if (uFire.w < 0.001) return vec3(0.0); vec3 d = rel - uFire.xyz; return vec3(1.0, 0.50, 0.20) * uFire.w * 24.0 / (16.0 + dot(d, d)) * smoothstep(2.0, 7.0, length(d)); }
+uniform vec4 uFlood[12]; // floodlight masts of the apron nearby: place from the camera, strength
+uniform vec2 uFloodAim[12]; // the way their lamps point
+/** Light of the masts on a face; without a normal, on level ground. */
+vec3 floodOn(vec3 rel, vec3 n) { vec3 sum = vec3(0.0); for (int i = 0; i < 12; i++) { if (uFlood[i].w <= 0.0) break; vec3 d = uFlood[i].xyz - rel; float far = length(d.xz), r = 1.0 / (1.0 + dot(d, d) / 1500.0); sum += uFlood[i].w * r * r * mix(0.35, smoothstep(-0.25, 0.45, -dot(d.xz, uFloodAim[i]) / max(far, 0.1)), smoothstep(2.0, 9.0, far)) * (0.12 + 0.88 * max(dot(n, normalize(d)), 0.0)) * smoothstep(-1.0, 4.0, d.y); } return sum * vec3(1.0, 0.89, 0.72) * uNight; }
 vec3 lampOn(vec3 rel) {
   if (uLamp <= 0.0) return vec3(0.0);
   vec3 to = rel - uLampPos; float r = length(to);
@@ -298,7 +302,8 @@ void main() {
   float ndl = max(mix(mu, dot(n, uSun), 0.72), 0.0) * smoothstep(-0.02, 0.05, mu);
   vec3 ambient = skyFill(mu);
   day *= 1.0 - uWet * 0.35 * (1.0 - water);
-  vec3 c = day * (sun * ndl * 2.3 * shade + (ambient * (0.45 + 0.2 * n.y) + vec3(dot(ambient, vec3(0.45, 0.45, 0.10))) * vec3(1.06, 1.0, 0.92) * 0.75 * smoothstep(0.34, 0.08, mu) * smoothstep(-0.12, 0.0, mu)) /* a low sun leaves the open sky as the main light on level ground */ + lampOn(vRel) + fireOn(vRel) + vec3(1.0, 0.80, 0.56) * hard * uNight * 0.075 * slab);
+  vec3 c = day * (sun * ndl * 2.3 * shade + (ambient * (0.45 + 0.2 * n.y) + vec3(dot(ambient, vec3(0.45, 0.45, 0.10))) * vec3(1.06, 1.0, 0.92) * 0.75 * smoothstep(0.34, 0.08, mu) * smoothstep(-0.12, 0.0, mu)) /* a low sun leaves the open sky as the main light on level ground */ + lampOn(vRel) + fireOn(vRel) + vec3(1.0, 0.80, 0.56) * hard * uNight * 0.045 * slab);
+  if (hard * uNight > 0.0 && km < 2.5) c += day * hard * floodOn(vRel, vec3(0.0, 1.0, 0.0)) * 0.55;
   if (hard * uNight > 0.0) { // street lamps over the roads and car parks on the town side
     float street = hard * (1.0 - slab) * smoothstep(0.93, 0.80, day.b / max(day.r, 1e-4)) * step(day.r, 0.22) * smoothstep(0.52, 0.66, day.b / max(day.r, 1e-4)); vec2 q = p / 0.036 + vec2(f0, f1) * 0.5; q = fract(vec2(q.x, q.y + 0.5 * mod(floor(q.x), 2.0))) - 0.5;
     c += day * vec3(1.0, 0.76, 0.46) * street * uNight * (0.11 + 0.42 * exp(-dot(q, q) * 11.0));
@@ -714,7 +719,7 @@ void main() {
   if (kind == 9.0 && uLivery.a > 0.0) base = pow(uLivery.rgb * 0.8, vec3(2.2));
   if (kind == 8.0) base = pow(uLivery.rgb, vec3(2.2));
   if (kind == 4.0) { color = pack(base * (0.35 + 3.0 * uNight), km); return; }
-  if (kind == 7.0) { vec4 q7 = texture(uSkin, vUv); if (q7.a < 0.4) discard; vec3 t = pow(q7.rgb, vec3(2.2)); color = pack(t * (sunAt(uEye.y, mu) * max(dot(n, uSun), 0.0) + skyFill(mu) * 0.7 + 0.55 * uNight), km); return; }
+  if (kind == 7.0) { vec4 q7 = texture(uSkin, vUv); if (q7.a < 0.4) discard; vec3 t = pow(q7.rgb, vec3(2.2)); color = pack(t * (sunAt(uEye.y, mu) * max(dot(n, uSun), 0.0) + skyFill(mu) * 0.7 + 0.55 * uNight + uCabin), km); return; }
   vec2 p = uEye.xz + vRel.xz / 1000.0;
   vec3 light = sunAt(uEye.y + vRel.y / 1000.0, mu) * smoothstep(-0.02, 0.05, mu) * cloudShade(p, uEye.y + vRel.y / 1000.0 + dot(vRel.xz, vRel.xz) / 1.2742e10, mu) * (kind == 11.0 ? 1.0 : sunlit(vRel, n));
   float ndl = max(dot(n, uSun), 0.0), hemi = n.y * 0.5 + 0.5; if (kind == 11.0) { ndl = 0.35 * abs(dot(n, uSun)); hemi = 0.5; } // both faces of a clear canopy catch the light, so no seam where the far side turns away
@@ -726,6 +731,7 @@ void main() {
   dusk = mix(0.75, 0.16, smoothstep(0.3, 0.9, n.y));
 #endif
   vec3 c = base * (light * ndl * 1.9 + (mix(uBelow, mix(vec3(dot(uSkyTone, vec3(0.3, 0.5, 0.2))), uSkyTone, 0.5), smoothstep(0.1, 0.85, hemi)) * 1.1 * (1.0 - 0.5 * uNight * smoothstep(0.4, 0.95, n.y)) + sunAt(uEye.y, mu) * max(mu, 0.0) * vec3(0.10, 0.09, 0.075) * (1.0 - hemi * 0.6)) + fireOn(vRel) * max(dot(n, normalize(uFire.xyz - vRel)), 0.0) * 0.7 + vec3(1.0, 0.8, 0.55) * uNight * 0.05 * dusk * exp(-max(vRel.y + uEye.y * 1000.0 - 60.0, 0.0) * 0.02));
+  if (uNight > 0.0 && km < 2.5) c += base * floodOn(vRel, n) * 0.6;
   vec3 h = normalize(view + uSun);
   float ndv = max(dot(n, view), 0.0), nh = max(dot(n, h), 0.0), fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0), a2 = 0.02, dn = nh * nh * (a2 - 1.0) + 1.0;
   c += light * a2 / (dn * dn) * 0.06 * ndl * gloss;

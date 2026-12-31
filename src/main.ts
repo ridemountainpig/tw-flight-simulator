@@ -34,6 +34,7 @@ import { Tutor } from './play/tutor';
 import { Drill } from './play/drills';
 import type { AircraftType, AirportData, FlightOptions, RunwayEnd, Settings, Stand, Vec, Weather, World } from './core/domain';
 import type { Sunbeam } from './cockpit/cabin';
+import { touch } from './cockpit/tablet';
 import { COMMA, label, tr } from './core/lang';
 
 const $ = (id: string): any => document.getElementById(id),
@@ -1916,7 +1917,8 @@ export class Sim {
   hover(e: PointerEvent | WheelEvent) {
     const h = this.point(e.clientX, e.clientY),
       i = h?.item;
-    $('view').style.cursor = i ? (i.drag ? 'ns-resize' : 'pointer') : '';
+    const o = !i && this.cams.near && this.glass(e);
+    $('view').style.cursor = i ? (i.drag ? 'ns-resize' : 'pointer') : o && o.s === this.cams.near.o && touch(o.s.cv, o.u, o.v) ? 'pointer' : '';
     this.ui.tip(i ? this.describe(h) : null, e.clientX, e.clientY);
   }
   describe(h) {
@@ -1940,9 +1942,10 @@ export class Sim {
       if (t < 0.05) continue;
       const x = a.x + d.x * t,
         y = a.y + d.y * t;
-      if (Math.abs(x) < s.w / 2 && Math.abs(y) < s.h / 2 && (!best || t < best.t)) best = { t, s };
+      if (Math.abs(x) < s.w / 2 && Math.abs(y) < s.h / 2 && (!best || t < best.t))
+        best = { t, s, u: x / s.w + 0.5, v: 0.5 - y / s.h };
     }
-    return best?.s ?? null;
+    return best;
   }
   /** Direction through a point of the picture, in the aircraft's axes. */
   ray(x: number, y: number) {
@@ -1956,7 +1959,12 @@ export class Sim {
     const i = h?.item;
     if (!i) {
       const o = !h?.lever && this.glass(e);
-      if (o) this.cams.lean(o);
+      if (!o) return;
+      const key = this.cams.near?.o === o.s && this.sys.displays && touch(o.s.cv, o.u, o.v);
+      if (!key) return this.cams.lean(o.s);
+      key.run(key.k);
+      this.sound.click();
+      this.pit.paint(o.s);
       return;
     }
     if (
@@ -2370,6 +2378,7 @@ export class Sim {
       d = rotate(f.q, [0, -0.06, 1]);
     u.uLampPos.value.set(f.p[0] + l[0] - eye.x, f.p[1] + l[1] - eye.y, f.p[2] + l[2] - eye.z);
     u.uLampDir.value.set(...d).normalize();
+    this.floodlight(eye);
     this.exhaust(f as Flight, eye, !cam.cabin && !cam.window);
     this.fall(eye, this.ui.replaying ? dt : this.delta / Math.max(1, this.rate), !!(cam.cabin || cam.window));
     this.listen = Math.hypot(eye.x - f.p[0], eye.y - f.p[1], eye.z - f.p[2]);
@@ -2409,6 +2418,26 @@ export class Sim {
     this.advice.update(dt);
     this.listen = hyp(cam.eye.x - f.p[0], cam.eye.y - f.p[1], cam.eye.z - f.p[2]);
     this.sound.update(this, this.mode === 'fly' && !this.paused && !this.ui.replaying, !!(cam.cabin || cam.window), !!cam.window);
+  }
+  /** The floodlight masts nearest to the camera, for the light they throw on the apron and on what stands there. */
+  floodlight(eye: THREE.Vector3) {
+    const u = this.terrain.u,
+      A = this.airport,
+      F: THREE.Vector4[] = u.uFlood.value;
+    F.forEach((q) => (q.w = 0));
+    if (!A?.floods?.length || u.uNight.value < 0.01) return;
+    const x = eye.x - A.d.c[0],
+      z = eye.z - A.d.c[1],
+      near = A.floods.map((q) => [hyp(q[0] - x, q[2] - z), q]).sort((a, b) => a[0] - b[0]),
+      last = Math.min(2200, near[F.length]?.[0] ?? 1e9);
+    F.forEach((v, i) => {
+      const [far, q] = near[i] ?? [];
+      // the farthest fade out before another takes their place
+      if (q && far < last) {
+        v.set(q[0] - x, q[1] - eye.y, q[2] - z, smooth(last, last * 0.75, far));
+        u.uFloodAim.value[i].set(Math.sin(q[3]), -Math.cos(q[3]));
+      }
+    });
   }
   /** Light of the afterburner on what is near it, and the shimmer of hot air behind a jet. */
   exhaust(f: Flight, eye: THREE.Vector3, outside: boolean) {

@@ -7,6 +7,7 @@ import { VEHICLES } from './vehicles';
 import { Aircraft, model } from '../aircraft/aircraft';
 import { TYPES, LIVERIES } from '../flight/types';
 import { attitude } from '../flight/physics';
+import { DockingDisplay } from './docking';
 import { at } from './airport';
 import { highest } from '../flight/nav';
 import { Drive, Line, gap, lineUp, mainZ, outline, pushes, wayIn, type Plan } from '../flight/taxi';
@@ -1847,6 +1848,7 @@ export class Ground {
   out: { plan: Plan; end: any };
   push: { path?: Drive; s?: number; from: any[]; h0: number; h: number; gone: number; wait: number; straight: number; stop?: any };
   crew: Prop[];
+  docking: DockingDisplay;
   follow: any;
   signal: string;
   clock: any;
@@ -1866,6 +1868,8 @@ export class Ground {
     this.push = null;
     this.crew?.forEach((p) => p.dispose());
     this.crew = null;
+    this.docking?.dispose();
+    this.docking = null;
     this.follow?.dispose();
     this.follow = null;
   }
@@ -2165,6 +2169,7 @@ export class Ground {
       on = !!s && f.onGround && d < 260 && !this.push;
     if (!on) {
       this.crew?.forEach((c) => c.show(false));
+      this.docking?.hide();
       this.signal = '';
       return;
     }
@@ -2176,6 +2181,14 @@ export class Ground {
       t = (this.clock = (this.clock ?? 0) + dt);
     this.left = left;
     this.side = side;
+    if (!f.type.small && !f.type.mil && !f.type.heli)
+      (this.docking ??= new DockingDisplay(sim.terrain)).show(eye, sim.terrain, s, {
+        type: f.type.id,
+        left,
+        side,
+        speed: f.gs,
+        parked: left < 0.9 && f.gs < 0.1 && !!f.controls.park,
+      });
     const stop = left < 0.6,
       slow = left < 12,
       go = stop ? 'stop' : side > 2.2 ? 'left' : side < -2.2 ? 'right' : slow ? 'slow' : 'ahead';
