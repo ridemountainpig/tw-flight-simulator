@@ -500,6 +500,13 @@ export class Salon extends Cockpit {
         B.look(P.wall, 7);
         strip(g1, d);
       } else strip(c, d);
+      {
+        // a dark liner just behind the groove, or the lights outside shine through its joints when it is seen at a slant
+        const back = (q: number[][][]) => q.map(([p, n]) => [[p[0] + s * 0.004, p[1], p[2]], n]);
+        B.look('#2b2b2a', 7);
+        strip(back(b), back(c));
+        strip(back(c), back(d));
+      }
       B.look(seal, 0);
       strip(d, e);
       if (!P.club && !P.dim && k !== 0) {

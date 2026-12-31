@@ -24,7 +24,8 @@ import { commandCue, switchCue } from './audio/cues';
 import { Cameras, quick } from './render/cameras';
 import { Keeper } from './play/hangar';
 import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } from './play/play';
-import { PLACES, taipei101, sky85 } from './core/places';
+import { PLACES, sky85 } from './core/places';
+import { Fireworks } from './world/fireworks';
 import { Mission } from './play/events';
 import { UI } from './ui/ui';
 import { Hud } from './ui/hud';
@@ -108,6 +109,7 @@ export class Sim {
   coach: Coach;
   fx: { touch: (q: any) => void };
   world: World;
+  fireworks: Fireworks;
   towers: (number | Prop)[][];
   f: Flight;
   ap: Autopilot;
@@ -262,10 +264,8 @@ export class Sim {
       slick: 0,
       warm: 7,
     };
-    this.towers = [
-      [new Prop(T, taipei101()), 92299, -125899],
-      [new Prop(T, sky85()), -35957, 142632],
-    ];
+    this.fireworks = new Fireworks(T, 92299, -125899);
+    this.towers = [[new Prop(T, sky85()), -35957, 142632]];
     this.f = new Flight(this.world, TYPES.A320);
     this.ap = new Autopilot(this.f);
     this.sys = new Systems(this);
@@ -2370,6 +2370,7 @@ export class Sim {
       (p as any).show(on);
       if (on) (p as any).put(eye, x, T.ground(x, z), z, 0.4);
     }
+    this.fireworks.update(eye);
     this.traffic.update(eye, this.delta);
     if (this.mode === 'fly') this.ground.update(eye, this.delta);
     this.mission?.draw(eye);
@@ -2415,8 +2416,27 @@ export class Sim {
         inside || seated
           ? (near, ex, day) => {
               const R = inside ? this.pit : this.salon;
-              R.light(near, ex, day, shade, E.r);
+              const W = this.fireworks,
+                tone = W.tone,
+                sun = T.u.uSun.value,
+                was = sun.clone(),
+                glow = tone.x + tone.y + tone.z > 0.01;
+              if (glow) {
+                // the show stands in for the sun: its light comes in through the windows and throws their shape on the lining
+                const o = W.tower.u.uOrigin.value,
+                  far = Math.hypot(o.x, o.y + 300, o.z),
+                  k = 1 / (1 + (far / 420) ** 2);
+                sun.set(o.x, o.y + 300, o.z).normalize();
+                const c = tone.toArray().map((v) => (v / (1 + v * 0.12)) * k);
+                day = {
+                  light: c.map((v, i) => day.light[i] + v * 1.1),
+                  sky: c.map((v, i) => day.sky[i] + v * 0.12),
+                  below: c.map((v, i) => day.below[i] + v * 0.05),
+                };
+              }
+              R.light(near, ex, day, glow ? 1 : shade, E.r);
               E.r.render(R.scene, near);
+              sun.copy(was);
             }
           : null,
     });

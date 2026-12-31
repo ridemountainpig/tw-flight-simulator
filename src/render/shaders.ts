@@ -191,6 +191,8 @@ uniform vec4 uFlood[12]; // floodlight masts of the apron nearby: place from the
 uniform vec2 uFloodAim[12]; // the way their lamps point
 /** Light of the masts on a face; without a normal, on level ground. */
 vec3 floodOn(vec3 rel, vec3 n) { vec3 sum = vec3(0.0); for (int i = 0; i < 12; i++) { if (uFlood[i].w <= 0.0) break; vec3 d = uFlood[i].xyz - rel; float far = length(d.xz), r = 1.0 / (1.0 + dot(d, d) / 1500.0); sum += uFlood[i].w * r * r * mix(0.35, smoothstep(-0.25, 0.45, -dot(d.xz, uFloodAim[i]) / max(far, 0.1)), smoothstep(2.0, 9.0, far)) * (0.12 + 0.88 * max(dot(n, normalize(d)), 0.0)) * smoothstep(-1.0, 4.0, d.y); } return sum * vec3(1.0, 0.89, 0.72) * uNight; }
+uniform vec4 uSpark[4]; uniform vec3 uSparkTone[4]; // fireworks: four lights up the tower, from the camera, on; their colour
+vec3 sparkOn(vec3 rel, vec3 n) { if (uSpark[0].w < 0.5) return vec3(0.0); vec3 sum = vec3(0.0); for (int i = 0; i < 4; i++) { vec3 d = uSpark[i].xyz - rel; float q = dot(d, d); sum += uSparkTone[i] * (0.16 + 0.84 * max(dot(n, d) / sqrt(q), 0.0)) / (1.0 + q / 26000.0); } return sum; }
 vec3 lampOn(vec3 rel) {
   if (uLamp <= 0.0) return vec3(0.0);
   vec3 to = rel - uLampPos; float r = length(to);
@@ -302,7 +304,7 @@ void main() {
   float ndl = max(mix(mu, dot(n, uSun), 0.72), 0.0) * smoothstep(-0.02, 0.05, mu);
   vec3 ambient = skyFill(mu);
   day *= 1.0 - uWet * 0.35 * (1.0 - water);
-  vec3 c = day * (sun * ndl * 2.3 * shade + (ambient * (0.45 + 0.2 * n.y) + vec3(dot(ambient, vec3(0.45, 0.45, 0.10))) * vec3(1.06, 1.0, 0.92) * 0.75 * smoothstep(0.34, 0.08, mu) * smoothstep(-0.12, 0.0, mu)) /* a low sun leaves the open sky as the main light on level ground */ + lampOn(vRel) + fireOn(vRel) + vec3(1.0, 0.80, 0.56) * hard * uNight * 0.045 * slab);
+  vec3 c = day * (sun * ndl * 2.3 * shade + (ambient * (0.45 + 0.2 * n.y) + vec3(dot(ambient, vec3(0.45, 0.45, 0.10))) * vec3(1.06, 1.0, 0.92) * 0.75 * smoothstep(0.34, 0.08, mu) * smoothstep(-0.12, 0.0, mu)) /* a low sun leaves the open sky as the main light on level ground */ + lampOn(vRel) + sparkOn(vRel, n) * 0.30 + fireOn(vRel) + vec3(1.0, 0.80, 0.56) * hard * uNight * 0.045 * slab);
   if (hard * uNight > 0.0 && km < 2.5) c += day * hard * floodOn(vRel, vec3(0.0, 1.0, 0.0)) * 0.55;
   if (hard * uNight > 0.0) { // street lamps over the roads and car parks on the town side
     float street = hard * (1.0 - slab) * smoothstep(0.93, 0.80, day.b / max(day.r, 1e-4)) * step(day.r, 0.22) * smoothstep(0.52, 0.66, day.b / max(day.r, 1e-4)); vec2 q = p / 0.036 + vec2(f0, f1) * 0.5; q = fract(vec2(q.x, q.y + 0.5 * mod(floor(q.x), 2.0))) - 0.5;
@@ -318,7 +320,7 @@ void main() {
     vec3 body = mix(day * vec3(0.7, 0.9, 1.0), vec3(0.006, 0.022, 0.045), mix(0.35 * mask.r, 1.0, brink));
     c = mix(c, sea(body, d, p, foot, mu, sun, shade), water);
   }
-  if (uNight > 0.001) c += streets(mask.g, p, foot) * uNight * (1.0 - hard) * smoothstep(0.4, 1.5, km);
+  if (uNight > 0.001) c += streets(mask.g, p, foot) * uNight * (1.0 - hard) * smoothstep(0.35, 1.1, km);
   if (water > 0.98 && km > 32.0) discard; // open sea far away belongs to the sky pass
   color = pack(c, km);
 }`;
@@ -365,7 +367,7 @@ void main() {
 #endif
   float ndl = clamp(dot(n, uSun) * 0.6 + 0.4, 0.0, 1.0) * smoothstep(-0.02, 0.08, mu), through = pow(max(dot(-view, uSun), 0.0), 3.0) * 0.5;
   float shade = cloudShade(p, uEye.y + vRel.y / 1000.0 + dot(vRel.xz, vRel.xz) / 1.2742e10, mu) * (0.35 + 0.65 * sunlit(vRel, n)), deep = mix(0.38, 1.12, smoothstep(0.05, 0.36, vR)) * mix(0.55, 1.1, smoothstep(0.25, 0.85, vH));
-  vec3 tone = mix(vC, vC * vec3(1.35, 1.12, 0.55), smoothstep(0.55, 0.9, leaf) * 0.5), c = tone * mix(0.55, 1.5, leaf) * (sunAt(uEye.y, mu) * (ndl + through) * 2.0 * mix(1.0, 0.62, smoothstep(0.34, 0.08, mu)) * shade + skyFill(mu) * (0.35 + 0.3 * n.y) + lampOn(vRel)) * deep;
+  vec3 tone = mix(vC, vC * vec3(1.35, 1.12, 0.55), smoothstep(0.55, 0.9, leaf) * 0.5), c = tone * mix(0.55, 1.5, leaf) * (sunAt(uEye.y, mu) * (ndl + through) * 2.0 * mix(1.0, 0.62, smoothstep(0.34, 0.08, mu)) * shade + skyFill(mu) * (0.35 + 0.3 * n.y) + lampOn(vRel) + sparkOn(vRel, n) * 0.30 + vec3(1.0, 0.68, 0.38) * uNight * 0.012) * deep;
   if (bark.r > 0.0) c = bark * (sunAt(uEye.y, mu) * max(dot(n, uSun), 0.0) * 2.0 * shade + skyFill(mu) * 0.4 + lampOn(vRel));
   color = pack(c, km);
 }`;
@@ -413,7 +415,7 @@ vec3 facade(vec2 w, float tall, float seed, bool roof, vec3 photo, float km, out
   wall *= 0.96 + 0.04 * step(0.06, fract(w.x / 0.6)) * step(0.06, fract(w.y / 0.3)) * smoothstep(0.25, 0.05, km) ;
   bool glass = tall > 45.0 && kind > 0.45; float wide = 2.7 + 1.5 * fract(seed * 3.1), high = 3.05 + 0.4 * fract(seed * 7.7);
   vec2 g = glass ? vec2(w.x / 1.6, w.y / 3.8) : vec2(w.x / wide, w.y / high), id = floor(g), f = fract(g);
-  float seen = smoothstep(2.2, 0.5, km), win, lit_ = step(0.60, hash(id + floor(seed * 977.0))), h = hash(id + 3.0 + seed);
+  float seen = smoothstep(2.2, 0.5, km), win, lit_ = step(0.60 + 0.34 * fract(seed * 41.7), hash(id + floor(seed * 977.0))), h = hash(id + 3.0 + seed);
   if (glass) { win = (1.0 - joint(w.x, 1.6, 0.09, A.x)) * band(f.y, 0.24, 1.0, A.y / 3.8); wall = mix(wall, vec3(0.10, 0.17, 0.22) * (0.8 + 0.4 * hash(id)), win * 0.85); shine = win; wall *= 1.0 - 0.35 * smoothstep(0.30, 0.24, f.y) * step(0.20, f.y) * near; }
   else {
     float x0 = mix(0.14, 0.24, h), x1 = 1.0 - x0; vec2 ag = A / vec2(wide, high); win = band(f.x, x0, x1, ag.x) * band(f.y, 0.30, 0.80, ag.y); float pane = win * (1.0 - band(f.x, 0.485, 0.515, ag.x)) * band(f.x, x0 + 0.022, x1 - 0.022, ag.x) * band(f.y, 0.325, 0.775, ag.y);
@@ -441,7 +443,7 @@ vec3 softSky(float mu) { vec3 s = skyFill(mu), b = sunAt(uEye.y, mu) * max(mu, 0
 vec3 shadeWall(vec3 base, vec3 n, vec3 rel, float glow, float shine) {
   float mu = uSun.y; vec2 p = uEye.xz + rel.xz / 1000.0;
   float ndl = max(dot(n, uSun), 0.0) * smoothstep(-0.02, 0.05, mu);
-  vec3 c = base * base * 1.35 * (sunAt(uEye.y, mu) * ndl * 2.2 * cloudShade(p, uEye.y + rel.y / 1000.0, mu) * sunlit(rel, n) + softSky(mu) * (0.62 + 0.18 * n.y) * (0.75 + 0.25 * smoothstep(0.0, 12.0, vW.y)) + lampOn(rel) * max(dot(n, -normalize(rel)), 0.0));
+  vec3 c = base * base * 1.35 * (sunAt(uEye.y, mu) * ndl * 2.2 * cloudShade(p, uEye.y + rel.y / 1000.0, mu) * sunlit(rel, n) + softSky(mu) * (0.62 + 0.18 * n.y) * (0.75 + 0.25 * smoothstep(0.0, 12.0, vW.y)) + lampOn(rel) * max(dot(n, -normalize(rel)), 0.0) + sparkOn(rel, n) * 0.34);
   if (shine > 0.0) { vec3 view = -normalize(rel), r = reflect(-view, n), h = normalize(view + uSun); float fr = 0.05 + 0.95 * pow(1.0 - max(dot(n, view), 0.0), 5.0); c += shine * fr * mix(vec3(0.10, 0.11, 0.10) * max(mu, 0.02), skyFill(mu) * 1.5, smoothstep(-0.05, 0.25, r.y)); c += shine * sunAt(uEye.y, mu) * pow(max(dot(n, h), 0.0), 900.0) * 2.2 * step(0.0, mu); }
   float street = exp(-max(rel.y + uEye.y * 1000.0, 0.0) * 0.0);
   return c + vec3(1.0, 0.72, 0.38) * glow * uNight * 0.26 + base * vec3(1.0, 0.62, 0.3) * uNight * 0.012 * street;
@@ -502,6 +504,9 @@ in vec4 iPlace; in vec4 iTint;
 uniform mat4 uModel; uniform vec2 uFlex; // wing bend, metres at the tip, and half span
 ${place}
 out vec3 vRel; out vec3 vN; out vec2 vUv; out vec4 vLook; out vec3 vTone;
+#ifdef TOWER
+out float vHigh;
+#endif
 void main() {
   vec3 p = position, n = normal; vTone = vec3(1.0);
 #ifdef INSTANCED
@@ -510,6 +515,9 @@ void main() {
 #endif
 #ifdef FLEX
   float out_ = max(abs(p.x) - 2.0, 0.0) / uFlex.y; p.y += uFlex.x * out_ * out_ * step(-uFlex.y * 0.62, p.z);
+#endif
+#ifdef TOWER
+  vHigh = position.y;
 #endif
   vN = mat3(uModel) * n; vUv = uv; vLook = aLook;
   gl_Position = project((uModel * vec4(p, 1.0)).xyz, vRel);
@@ -520,6 +528,12 @@ ${lit}
 in vec3 vRel; in vec3 vN; in vec2 vUv; in vec4 vLook; in vec3 vTone;
 uniform sampler2D uSkin; uniform float uGloss; uniform vec3 uSkyTone; uniform vec3 uBelow; uniform float uCabin; uniform vec4 uLivery; uniform float uFan;
 ${out_}${smoothLines}
+#ifdef TOWER
+#define SPARKS 0.05
+in float vHigh; uniform float uGlyphOn; uniform float uGlyph[11]; const int TWO[7] = int[7](14, 17, 1, 6, 8, 16, 31); const int NIL[7] = int[7](14, 17, 17, 17, 17, 17, 14); const int SEVEN[7] = int[7](31, 1, 2, 4, 8, 8, 8); uniform vec3 uTier[11]; uniform vec3 uPop[11]; // Taipei 101: colour of the lamps and of the fireworks at every tier
+#else
+#define SPARKS 0.45
+#endif
 #ifdef HULL
 uniform vec4 uRow[2]; uniform vec4 uDoor[8]; uniform vec4 uCargo[2]; uniform vec3 uMain; uniform vec3 uSecond; uniform vec4 uFrame; uniform vec3 uNace; uniform sampler2D uDecal; uniform float uSpots; uniform float uWear; // frame: nose, tail, style, radius
 float rbox(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
@@ -727,6 +741,23 @@ void main() {
   if (kind == 11.0) gloss = 2.6;
   if (kind == 13.0) { shine = 1.0; if (vLook.r + vLook.g < 0.01) base = vec3(0.78, 0.79, 0.80); }
 #endif
+#ifdef TOWER
+  vec3 extra = vec3(0.0); {
+    bool body = vHigh > 118.0 && vHigh < 386.8; float t = body ? 1.0 + floor((vHigh - 118.0) / 33.6) : vHigh <= 118.0 ? 0.0 : vHigh < 445.0 ? 9.0 : 10.0, f = body ? fract((vHigh - 118.0) / 33.6) : vHigh <= 118.0 ? clamp(vHigh / 118.0, 0.0, 1.0) : fract((vHigh - 386.8) / 29.5);
+    int i = int(t); vec3 wash = uTier[i], pop = uPop[i]; if (vHigh <= 118.0) pop *= f * f;
+    if (kind == 26.0) { color = pack(uTier[int(vLook.r * 16.0 + 0.5)] * 5.0 + uPop[int(vLook.r * 16.0 + 0.5)] * 0.2 + vec3(0.012), km); return; }
+    float up = 0.10 + 0.95 * exp(-f * 4.2) + 0.20 * f * f * f, fire = 0.16 + 0.75 * f * f * f + 0.75 * exp(-f * 5.5); // lamps stand at the foot of a tier, fireworks leave from the setbacks above and below it
+    if (kind == 25.0) { // double panes in a grid: posts every 1.47 m, a spandrel at every floor
+      vec2 g = vec2(vUv.x / 2.9333 + 0.5, vUv.y / 4.2), id = floor(g); float fy = fract(g.y), post_ = joint(vUv.x, 1.4667, 0.10, A.x), slab = band(fy, 0.0, 0.20, A.y / 4.2), rail = joint(vUv.y - 2.6, 4.2, 0.09, A.y), bar = max(post_, rail);
+      vec3 pane = vec3(0.030, 0.085, 0.072) * (0.8 + 0.5 * hash(floor(vec2(vUv.x / 1.4667, g.y)) + t * 17.0)); base = mix(mix(pane, vec3(0.10, 0.19, 0.165), slab), vec3(0.33, 0.38, 0.36), bar); gloss = mix(1.9, 0.4, bar);
+      float room = step(0.87, hash(mod(id, 97.0) + t * 31.0 + floor(vN.x * 3.0) * 5.0 + floor(vN.z * 3.0) * 11.0)) * (1.0 - bar) * (1.0 - slab); extra += vec3(1.0, 0.80, 0.52) * room * uNight * (0.015 + 0.075 * hash(id + 9.0)) * (0.55 + 0.45 * fy);
+      vec3 skin = mix(vec3(0.20, 0.27, 0.25) * (0.7 + 0.6 * hash(floor(vec2(vUv.x / 1.4667, g.y)) + t * 7.0)), vec3(0.95), bar) * mix(1.0, 0.55, slab); extra += skin * (wash * up * 0.72 + pop * fire * 0.105);
+      if (body && uGlyph[i] >= 0.0 && abs(vUv.x) < 15.0) { // a numeral in lit windows, five bays by seven floors
+        int row = 6 - int(floor(f * 8.0 - 0.45)), col = 4 - int(floor(vUv.x / 5.867 + 2.5)); if (row >= 0 && row < 7 && col >= 0 && col < 5) { int g_ = int(uGlyph[i] + 0.5), bits = g_ == 2 ? TWO[row] : g_ == 7 ? SEVEN[row] : NIL[row]; if (((bits >> col) & 1) == 1) extra += vec3(1.0, 0.93, 0.80) * (0.55 + 0.45 * (1.0 - bar)) * (1.0 - 0.6 * slab) * 1.5 * uGlyphOn; } } }
+    else if (kind == 0.0) extra += (base * 0.9 + 0.05) * (wash * (up + 0.1) * 1.2 + pop * (fire + 0.1) * 0.17);
+    else extra += base * (wash * 0.12 + pop * 0.08);
+  }
+#endif
   if (kind == 2.0) { base *= 0.82 + 0.3 * texture(uNoise, vUv / 7.0).r * (0.7 + 0.6 * texture(uNoise, vUv / 1.3).r); }
   if (kind == 3.0) gloss = 0.05;
   if (kind == 22.0) gloss = 2.4;
@@ -744,7 +775,7 @@ void main() {
 #ifdef DIM
   dusk = mix(0.75, 0.16, smoothstep(0.3, 0.9, n.y));
 #endif
-  vec3 c = base * (light * ndl * 1.9 + (mix(uBelow, mix(vec3(dot(uSkyTone, vec3(0.3, 0.5, 0.2))), uSkyTone, 0.5), smoothstep(0.1, 0.85, hemi)) * 1.1 * (1.0 - 0.5 * uNight * smoothstep(0.4, 0.95, n.y)) + sunAt(uEye.y, mu) * max(mu, 0.0) * vec3(0.10, 0.09, 0.075) * (1.0 - hemi * 0.6)) + fireOn(vRel) * max(dot(n, normalize(uFire.xyz - vRel)), 0.0) * 0.7 + vec3(1.0, 0.8, 0.55) * uNight * 0.05 * dusk * exp(-max(vRel.y + uEye.y * 1000.0 - 60.0, 0.0) * 0.02));
+  vec3 c = base * (light * ndl * 1.9 + (mix(uBelow, mix(vec3(dot(uSkyTone, vec3(0.3, 0.5, 0.2))), uSkyTone, 0.5), smoothstep(0.1, 0.85, hemi)) * 1.1 * (1.0 - 0.5 * uNight * smoothstep(0.4, 0.95, n.y)) + sunAt(uEye.y, mu) * max(mu, 0.0) * vec3(0.10, 0.09, 0.075) * (1.0 - hemi * 0.6)) + sparkOn(vRel, n) * SPARKS + fireOn(vRel) * max(dot(n, normalize(uFire.xyz - vRel)), 0.0) * 0.7 + vec3(1.0, 0.8, 0.55) * uNight * 0.05 * dusk * exp(-max(vRel.y + uEye.y * 1000.0 - 60.0, 0.0) * 0.02));
   if (uNight > 0.0 && km < 2.5) c += base * floodOn(vRel, n) * 0.6;
   vec3 h = normalize(view + uSun);
   float ndv = max(dot(n, view), 0.0), nh = max(dot(n, h), 0.0), fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0), a2 = 0.02, dn = nh * nh * (a2 - 1.0) + 1.0;
@@ -753,6 +784,10 @@ void main() {
   float line_ = kind == 11.0 ? 0.55 : 0.12; c += mix(uBelow, uSkyTone * 1.5, smoothstep(-line_, line_, r.y)) * fres * 0.75 * gloss;
 #ifdef HULL
   if (shine > 0.0) { vec3 e = mix(uBelow * 0.9, uSkyTone * mix(1.9, 0.9, smoothstep(0.0, 0.9, r.y)), smoothstep(-0.07, 0.07, r.y)); c = mix(c, base * (e * 1.05 + light * ndl * 0.35) + light * a2 / (dn * dn) * 0.05 * ndl, shine * 0.85); }
+#endif
+  if (uSpark[0].w > 0.5) for (int i = 0; i < 4; i++) { vec3 e = normalize(uSpark[i].xyz - vRel); c += uSparkTone[i] * pow(max(dot(r, e), 0.0), 60.0) * (0.08 + fres) * 0.5 * gloss / (1.0 + dot(uSpark[i].xyz - vRel, uSpark[i].xyz - vRel) / 90000.0); }
+#ifdef TOWER
+  c += extra;
 #endif
   color = pack(c + vec3(1.0, 0.76, 0.45) * glow, km);
 }`;
@@ -902,6 +937,55 @@ export const puffFragment = /* glsl */ `
 precision highp float;
 in vec4 vA; uniform vec3 uPuff; out vec4 color;
 void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; /* thins out to nothing where it meets the ground, so that the ground does not cut it off in a line */ color = vec4(uPuff * vA.y, vA.x * pow(max(1.0 - length(q), 0.0), 1.4) * smoothstep(0.03, 0.6, vA.z - q.y * vA.w)); }`;
+/** One star of a firework: thrown out, slowed by the air, falling, and leaving sparks along its way. */
+export const starVertex = /* glsl */ `
+precision highp float;
+in vec3 position; in vec4 iFrom; in vec4 iGo; in vec4 iTone; in vec4 iWay; // place and second; speed and life; colour and size; drag, fall, trail, style
+uniform float uShow; uniform vec3 uShowWind; uniform float uScale;
+${place}
+out vec3 vC; out vec4 vAt; out vec3 vWay; // along, across, head, seconds of flight here; style, seed, life left
+vec3 way(float t) { float k = iWay.x, e = (1.0 - exp(-k * t)) / k; return iFrom.xyz + iGo.xyz * e + (vec3(0.0, -iWay.y / k, 0.0) + uShowWind) * (t - e); }
+void main() {
+  float age = uShow - iFrom.w, life = iGo.w, trail = iWay.z, style = floor(iWay.w); gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (age < 0.0 || age > life + trail) return;
+  bool head = position.z > 0.5; float t = head ? min(age, life) : clamp(age - position.x * trail, 0.0, min(age, life)), rest = age - t; vec3 p = way(t); if (!head) p += uShowWind * rest * 0.7 + vec3(0.0, -2.2 * rest * rest, 0.0) * step(0.5, style);
+  vec3 rel; vec4 at = project(p, rel); float far = length(rel), px = iTone.a * uScale / far, w = iTone.a * max(1.0, 1.15 / px); vec3 see = rel / far;
+  float left = clamp(1.0 - age / life, 0.0, 1.0); vC = iTone.rgb * min(px / 1.15, 1.0) * mix(0.7, 1.0, clamp(px, 0.0, 1.0));
+  if (head) { if (age > life) return; vec3 x = normalize(cross(see, vec3(0.0, 1.0, 0.0))), y = cross(x, see); w *= mix(2.6, 1.7, smoothstep(3.0, 9.0, px)); rel += (x * position.x + y * position.y) * w; }
+  else { vec3 d = way(t + 0.02) - way(t), s = cross(d, see); s = length(s) > 1e-5 ? normalize(s) : vec3(0.0, 1.0, 0.0); rel += s * position.y * w * mix(0.55, 1.15, position.x * step(0.5, style)); }
+  gl_Position = uView * vec4(rel, 1.0); vAt = vec4(position.xy, position.z, t); vWay = vec3(style, fract(iWay.w), left);
+}`;
+export const starFragment = /* glsl */ `
+${common}
+in vec3 vC; in vec4 vAt; in vec3 vWay; uniform float uShow; out vec4 color;
+void main() {
+  float style = vWay.x, seed = vWay.y, left = vWay.z, burn = smoothstep(0.0, 0.22, left), k; vec3 c = vC, hot = mix(vC, vec3(1.0, 0.95, 0.88) * max(vC.r, max(vC.g, vC.b)), 0.42);
+  if (vAt.z > 0.5) { float r = length(vAt.xy), blink = style == 2.0 ? step(0.45, hash(vec2(floor(uShow * 17.0 + seed * 9.0), seed * 341.0))) * 1.7 : style > 2.5 ? 0.45 : 1.0; if (r > 1.0) discard; k = (pow(1.0 - r, 3.0) * 1.3 + smoothstep(0.42, 0.12, r) * 4.2) * blink * mix(burn, 1.0, 0.1); color = vec4(mix(c, hot, smoothstep(0.5, 0.1, r)) * k, 0.0); return; }
+  float x = vAt.x, y = vAt.y, soft_ = exp(-y * y * 2.6);
+  if (style < 0.5 || style == 2.0) { k = pow(1.0 - x, 1.8) * soft_ * 1.9 * burn * (style == 2.0 ? 0.25 : 1.0); c = mix(c, hot, pow(1.0 - x, 6.0)); }
+  else { // sparks left behind: each burns where it was dropped, flickers and goes out
+    vec2 q = vec2(vAt.w * 46.0, y * 1.6 + 2.0), id = floor(q); float h = hash(id + seed * 311.0), f = hash(id + seed * 97.0 + floor(uShow * 15.0)), on = smoothstep(x * 0.95 - 0.12, x * 0.95 + 0.10, h) * (0.35 + 1.5 * f * f), dot_ = exp(-dot((fract(q) - 0.5) * vec2(2.0, 2.6), (fract(q) - 0.5) * vec2(2.0, 2.6)) * 1.5);
+    float far = clamp(fwidth(q.x) * 0.8, 0.0, 1.0); k = mix(on * dot_ * 1.7, 0.8 * (1.0 - x * 0.75), far) * soft_ * pow(1.0 - x, style > 2.5 ? 0.8 : 1.25) * 2.2 * mix(1.0, burn, 0.5); c = mix(c, hot, pow(1.0 - x, 5.0)); c *= mix(vec3(1.0), vec3(1.0, 0.62, 0.36), x * 0.55); }
+  color = vec4(c * k, 0.0);
+}`;
+/** Smoke of the show, lit by the tier it hangs at. */
+export const smokeVertex = /* glsl */ `
+precision highp float;
+in vec3 position; in vec4 iFrom; in vec4 iGrow; in vec4 iMore; // place and second; size, growth, life, thickness; seed
+uniform float uShow; uniform vec3 uShowWind; uniform vec3 uPop[11]; uniform vec3 uTier[11];
+${place}
+out vec2 vQ; out vec4 vSmoke; out float vSeed;
+void main() {
+  float age = uShow - iFrom.w, u = age / iGrow.z; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); if (u < 0.0 || u > 1.0) return;
+  float size = iGrow.x * (1.0 - 0.6 * exp(-age * 2.0)) + iGrow.y * age; vec3 p = iFrom.xyz + uShowWind * age * (0.8 + 0.5 * iMore.x), rel, see; project(p, rel); see = normalize(rel);
+  vec3 x = normalize(cross(see, vec3(0.0, 1.0, 0.0))), y = cross(x, see); rel += (x * position.x + y * position.y) * size; gl_Position = uView * vec4(rel, 1.0);
+  int i = clamp(int((p.y - 118.0) / 33.6 + 1.0), 0, 9); vec3 lit = uPop[i] * 0.6 + uPop[min(i + 1, 10)] * 0.3 + uPop[max(i - 1, 0)] * 0.3; float away = length(p.xz) / 60.0; lit = (lit * 0.20 + uTier[i] * 0.05) / (1.0 + away * away) + vec3(0.016, 0.013, 0.012);
+  vQ = position.xy; vSeed = iMore.x; vSmoke = vec4(lit, iGrow.w * smoothstep(0.0, 0.06, u) * pow(1.0 - u, 1.3));
+}`;
+export const smokeFragment = /* glsl */ `
+precision highp float; precision highp sampler2D;
+in vec2 vQ; in vec4 vSmoke; in float vSeed; uniform sampler2D uNoise; out vec4 color;
+void main() { float r = length(vQ); if (r > 1.0) discard; float n = texture(uNoise, vQ * 0.035 + vSeed).r + 0.6 * texture(uNoise, vQ.yx * 0.10 + vSeed * 3.0).r, a = smoothstep(1.0, 0.1, r + (n - 0.75) * 0.9); color = vec4(vSmoke.rgb * (0.7 + 0.5 * n), vSmoke.a * a); }`;
 /** Vapour trails: a strip that always faces the viewer, two threads near the engines that run together and spread out. */
 export const trailVertex = /* glsl */ `
 precision highp float;
@@ -1107,7 +1191,7 @@ export const finalFragment = (low: boolean) => /* glsl */ `
 ${common}
 ${air}
 ${volume}
-in vec3 vRay; in vec2 vUv; uniform sampler2D uCloud; uniform sampler2D uCloudAt; uniform vec4 uBolt; uniform float uBoltSeed;
+in vec3 vRay; in vec2 vUv; uniform sampler2D uCloud; uniform sampler2D uCloudAt; uniform vec4 uBolt; uniform float uBoltSeed; uniform float uBloom;
 uniform vec4 uHeat; uniform vec4 uShim; // hot exhaust on screen: from, to; radius at both ends, strength, aspect
 uniform sampler2D uScene; uniform sampler2D uFire; uniform float uFireAt; uniform float uExposure; uniform float uRain; uniform float uTime; uniform float uFog; uniform vec4 uFall; uniform vec4 uFallAt; uniform vec4 uBeam; uniform vec3 uBeamDir; // fall: where drops come from, speed; at: distance run, spacing, nearest layer, amount near the eye
 out vec4 color;
@@ -1191,7 +1275,7 @@ void main() {
       open = 1.0;
       float b = (R + uEye.y) * d.y;
       far = -b + sqrt(b * b + (70.0 - uEye.y) * (2.0 * R + 70.0 + uEye.y));
-      c += vec3(star(d)) * 0.5 * smoothstep(-0.05, -0.2, uSun.y);
+      c += vec3(star(d)) * mix(0.5, 0.2, min(uBloom, 1.0)) * smoothstep(-0.05, -0.2, uSun.y) + vec3(0.0105, 0.0088, 0.0092) * exp(-max(d.y, 0.0) * 7.0) * min(uBloom, 1.0); // a big city lights the air over it
     }
   }
   float farScene = far, hit;
@@ -1201,7 +1285,8 @@ void main() {
   far = mix(far, min(hit, far), cloud.a);
   vec3 T;
   vec3 light = airlight(d, far, 0.25 + jitter * 0.5, T) * mix(1.0, sunny, 0.62 * smoothstep(0.02, 0.10, uSun.y));
-  c = c * T + light; float lit = uFireAt < 0.0 ? 0.0 : s.a > 0.0025 && s.a >= full && -log(min(s.a, 1.0)) * 30.0 < uFireAt * 0.8 - 0.03 ? 0.0 : 1.0;
+  c = c * T + light; if (open > 0.5) c += s.rgb * (1.0 - T * (1.0 - cloud.a)) * min(uBloom, 1.0); // a show burns in front of the clouds
+  float lit = uFireAt < 0.0 ? 0.0 : s.a > 0.0025 && s.a >= full && -log(min(s.a, 1.0)) * 30.0 < uFireAt * 0.8 - 0.03 ? 0.0 : 1.0;
   if (open > 0.5) {
     float sd = dot(d, uSun);
     c += (smoothstep(0.99994, 0.99998, sd) * 26.0 + pow(max(sd, 0.0), 1400.0) * 0.9) * T * (1.0 - cloud.a);
@@ -1214,6 +1299,7 @@ void main() {
     vec4 r = over ? vec4(0.0, 0.0, 0.0, 1.0) : curtain(d, open > 0.5 ? 1e4 : far, jitter); c = c * r.a + r.rgb; if (uBolt.w > 0.0) c += stroke(d, open > 0.5 ? 9e3 : farScene) * exp(-0.13 * length(uBolt.xy - uEye.xz) * rainField(mix(uBolt.xy, uEye.xz, 0.5), 1.0)) * (1.0 - cloud.a * step(hit, length(uBolt.xy - uEye.xz) * 0.8)); }
   vec3 glow = max(min(textureLod(uScene, vUv, 2.0).rgb, 2.0) - 0.5, 0.0) * 0.04 + ease(wide(uScene, 3), 0.4, 0.8) * 0.035 + ease(wide(uScene, 4), 0.12, 0.48) * 0.05 * uNight;
   if (lit > 0.0) { vec4 fr = texture(uFire, at); c = c * (1.0 - clamp(fr.a, 0.0, 1.0)) + fr.rgb; glow += max(min(textureLod(uFire, vUv, 2.0).rgb, 2.0) - 0.5, 0.0) * 0.04 + ease(wide(uFire, 3), 0.4, 0.8) * 0.035 + ease(wide(uFire, 4), 0.0, 0.6) * 0.05 * uNight; }
+  if (uBloom > 0.0) glow += uBloom * (ease(wide(uScene, 3), 0.5, 2.0) * 0.045 + ease(wide(uScene, 4), 0.25, 1.6) * 0.045 + ease(wide(uScene, 5), 0.0, 1.0) * 0.028);
   c += min(glow, 1.5);
   if (uRain > 0.004) { float near, a = drops(d, open > 0.5 ? 1e5 : min(farScene * 1000.0, 1e5), near); vec3 p = d * uFallAt.z * 2.0 - uBeam.xyz; float beam = uBeam.w * smoothstep(0.90, 0.985, dot(normalize(p), uBeamDir));
     c = mix(c, skyFill(uSun.y) * 0.95 + vec3(0.030, 0.026, 0.021) * uNight + vec3(1.0, 0.93, 0.82) * beam * 0.55, min(a, 0.75)); }
