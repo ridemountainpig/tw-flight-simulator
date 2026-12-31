@@ -1209,7 +1209,7 @@ void main() {
   vP = p.xyz; vN = mat3(uModel) * vLocalN; vUv = uv; vLook = aLook;
   gl_Position = uPass > 0.5 ? uSunM * l : uView * p;
 }`;
-// Kinds: 0 plastic, 1 metal, 2 display, 3 lettered panel, 4 leather, 5 tinted visor, 6 window glass, 7 painted lining, 8 sheepskin, 9 webbing, 12 fighter canopy
+// Kinds: 0 plastic, 1 metal, 2 display, 3 lettered panel, 4 leather, 5 tinted visor, 6 window glass, 7 painted lining, 8 sheepskin, 9 webbing, 12 fighter canopy, 25 airliner head-up glass
 export const cabinFragment = /* glsl */ `
 ${common}
 precision highp sampler3D; precision highp sampler2DShadow;
@@ -1283,6 +1283,10 @@ void main() {
   if (kind == 14.0 || kind == 16.0) { vec3 e = (kind == 14.0 ? uWash : uCove) * vLook.rgb; float across = kind == 14.0 ? 0.80 + 0.20 * smoothstep(-0.2, 0.6, abs(dot(ln, lv))) : 1.0; color = vec4(encode((e * 1.55 * across + (uSky + uLight * 0.1) * 0.06) * uExposure), 1.0); return; } // lamp strips
   if (kind == 17.0) { color = vec4(encode(vec3(0.004, 0.013, 0.050) * (uSky.b + 0.02) * uExposure), uHome.z * 0.90); return; } // window that darkens
   if (kind == 10.0) { vec4 t = texture(uSkin, vUv); color = vec4(t.rgb * t.a * uGlow.z + uSky * 0.012, 1.0); return; } // combiner glass
+  if (kind == 25.0) { // airliner head-up glass, colour already multiplied by how much it covers. Black: its polished edge. White: the face, with the symbols, their glow and a thin coating
+    if (vLook.r < 0.5) { color = vec4(encode((uSky * 0.45 + uBelow * 0.15 + uLight * 0.05) * vec3(0.62, 0.95, 0.82) * uExposure) * 0.55, 0.55); return; }
+    float s = texture(uSkin, vUv).a, glow = textureLod(uSkin, vUv, 3.6).a, slant = 1.0 - abs(dot(n, view)); vec3 coat = encode(uSky * uExposure) * vec3(0.55, 0.85, 0.72) * (0.035 + 0.5 * pow(slant, 4.0));
+    color = vec4(vec3(0.20, 1.0, 0.40) * min(s + glow * 0.22, 1.0) * uGlow.z * 1.06 + coat, clamp(s * 0.88 + glow * 0.75 + 0.08, 0.0, 0.94)); return; }
   if (kind == 2.0) {
     vec3 t = texture(uSkin, vUv, -0.8).rgb; vec3 r = reflect(-lv, ln); float f = 0.025 + 0.6 * pow(1.0 - max(dot(ln, lv), 0.0), 5.0), out_ = opening(vLocal, r, 0.35, 2.0); vec3 wr = toWorld * r;
     vec3 c = pow(t, vec3(2.2)) * uGlow.z * mix(1.5, 2.0, uSoft) + (mix(uBelow, uSky * 1.5, smoothstep(-0.1, 0.3, wr.y)) * out_ + uSky * 0.05) * f * uExposure + uLight * sunlit(vLocal, ln) * max(dot(n, uSun), 0.0) * 0.012; color = vec4(pow(min(c, vec3(1.0)), vec3(1.0 / 2.2)), 1.0); return;

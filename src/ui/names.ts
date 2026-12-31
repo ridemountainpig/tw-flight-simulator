@@ -458,15 +458,17 @@ export function index(pit) {
         o: l,
         area: /^側桿|^操縱盤/.test(l.tip)
           ? '操縱'
-          : pit.type.heli
-            ? l.at.y > 0
-              ? '頂板'
-              : '操縱'
-            : pit.type.prop
-              ? '開關與發動機控制'
-              : pit.type.mil
-                ? '左右側面板'
-                : '中央台',
+          : /^抬頭/.test(l.tip)
+            ? '儀表板'
+            : pit.type.heli
+              ? l.at.y > 0
+                ? '頂板'
+                : '操縱'
+              : pit.type.prop
+                ? '開關與發動機控制'
+                : pit.type.mil
+                  ? '左右側面板'
+                  : '中央台',
         pri: 2,
       });
   }
