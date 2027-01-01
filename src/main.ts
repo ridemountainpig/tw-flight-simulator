@@ -1293,7 +1293,7 @@ export class Sim {
     f.place(
       [x, y, z],
       h + Math.PI,
-      /* never above about Mach 0.78 */ Math.min(230, ((T.turbo ? 200 : y > 3048 ? 285 : 245) * KT) / Math.sqrt(rho)),
+      /* not faster than it cruises */ Math.min(T.cruise * 295, ((T.turbo ? 200 : y > 3048 ? 285 : 245) * KT) / Math.sqrt(rho)),
       0,
       { gear: false, throttle: 0.6 },
     );
