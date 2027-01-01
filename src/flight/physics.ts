@@ -550,7 +550,11 @@ export class Flight {
       this.buffet = Math.max(
         this.stall,
         this.spoil * 0.35 * (ground ? 0 : 1),
-        mil ? clamp((this.alpha / DEG - 15) / 22, 0, 0.45) + (e_ab(this) ? 0.08 : 0) : wave > 0.002 ? 0.5 : 0,
+        mil
+          ? clamp((this.alpha / DEG - 15) / 22, 0, 0.45) + (e_ab(this) ? 0.08 : 0)
+          : T.prop || T.turbo
+            ? 0
+            : 0.5 * clamp((this.mach - T.mmo) / 0.02, 0, 1),
         this.gear * at(T.flapDrag, this.flap) * 1.2,
       );
 
@@ -1082,7 +1086,13 @@ export class Autopilot {
             this.vert === 'CLB' && this.sel.alt - f.altitude > 30 ? (f.agl < 460 ? Math.max(s.v2 + 5, s.clean + 3) : 170 * KT) : 238 * KT,
             (T.flapSpeed[Math.round(Math.max(f.flap, f.controls.flaps))] - 10) * KT,
           );
-    const top = f.altitude < 3048 ? 250 * KT : Math.min(290 * KT, T.cruise * 340 * Math.sqrt(f.rho / 1.225));
+    const top =
+      f.altitude < 3048
+        ? 250 * KT
+        : Math.min(
+            290 * KT,
+            T.cruise * Math.sqrt(401.9 * f.temp) * Math.sqrt(f.rho / 1.225),
+          ); /* the cruise Mach number, with the speed of sound up there */
     if (this.plan?.phase === 'approach') return f.flap > 0.5 ? Math.max(s.ref * 1.12, f.stallSpeed() * 1.32) : 210 * KT;
     return Math.min(top, (T.flapSpeed[Math.round(Math.max(f.flap, f.controls.flaps))] - 10) * KT);
   }
