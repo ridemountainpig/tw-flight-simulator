@@ -6,7 +6,7 @@ from PIL import Image
 from pyproj import Transformer
 
 S2 = '/vsicurl/https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021/N{0:02}/ESA_WorldCover_10m_2021_v200_N{0:02}E{1:03}_S2RGBNIR.tif'
-LON, LAT, N = (95, 158), (10, 56), 64  # degrees, and pixels in each
+LON, LAT, N = (95, 158), (4, 64), 64  # degrees, and pixels in each
 SEA = np.array([25, 45, 62])
 TWO = {
     # projection of each map, and its anchor in src/core/region.ts: longitude, latitude, x, z
@@ -60,7 +60,7 @@ def draw(pic, me, other, crs):
     l, h = away(A, B)
     shift = np.array([A[2] + math.sin(h) * l - B[2], A[3] - math.cos(h) * l - B[3]])
     x0, x1 = min(0, shift[0]) - 1300000, max(0, shift[0]) + 1300000
-    z0, z1 = min(0, shift[1]) - 1000000, max(0, shift[1]) + 1000000
+    z0, z1 = min(0, shift[1]) - 1900000, max(0, shift[1]) + 1900000
     w, h_ = round((x1 - x0) / PX), round((z1 - z0) / PX)
     x, z = np.meshgrid(x0 + (np.arange(w) + 0.5) * PX, z0 + (np.arange(h_) + 0.5) * PX)
     inv = {k: Transformer.from_crs(c, 'EPSG:4326', always_xy=True) for k, c in crs.items()}

@@ -496,7 +496,7 @@ export class Hud {
       km = s.f.onGround
         ? 1.5
         : away
-          ? Math.max(40, (Math.hypot(away.x - s.f.p[0], away.z - s.f.p[2]) * 1.15) / NM)
+          ? Math.max(40, (Math.hypot(away.x - s.f.p[0], away.z - s.f.p[2]) * 1.45) / NM)
           : out && !s.f.type.small
             ? 12
             : 7;

@@ -722,11 +722,11 @@ export class UI {
       (far ? AIRPORTS.filter((q) => q.icao === o.from) : AIRPORTS)
         .map(
           (q) =>
-            tr`<button class="pin${q.icao === 'RCQC' ? ' over' : !['RCTP', 'RJAA'].includes(q.icao) && q.x > 40000 ? ' east' : ''}" data-ui="pin" data-v="${q.icao}" ${press(q.icao === o.from || (b && q.icao === o.to))} title="飛往${q.name}" style="left:${50 + ((q.x - x) / rx) * 50}%;top:${50 + ((q.z - z) / rz) * 50}%"><i></i><span>${q.short}</span></button>`,
+            tr`<button class="pin${q.icao === 'RCQC' ? ' over' : (far ? q.x < far.x : !['RCTP', 'RJAA'].includes(q.icao) && q.x > 40000) ? ' east' : ''}" data-ui="pin" data-v="${q.icao}" ${press(q.icao === o.from || (b && q.icao === o.to))} title="飛往${q.name}" style="left:${50 + ((q.x - x) / rx) * 50}%;top:${50 + ((q.z - z) / rz) * 50}%"><i></i><span>${q.short}</span></button>`,
         )
         .join('') +
       (far
-        ? `<button class="pin" data-ui="pin" data-v="${far.icao}" ${press(true)} style="left:${50 + (b[0] / rx) * 50}%;top:${50 + (b[1] / rz) * 50}%"><i></i><span>${far.short}</span></button>`
+        ? `<button class="pin${far.x > a[0] + x ? '' : ' east'}" data-ui="pin" data-v="${far.icao}" ${press(true)} style="left:${50 + (b[0] / rx) * 50}%;top:${50 + (b[1] / rz) * 50}%"><i></i><span>${far.short}</span></button>`
         : '')
     );
   }

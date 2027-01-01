@@ -254,7 +254,7 @@ export function chart(
   });
   m.end();
   // the words last, over everything: the next point, airports, runway ends, the rest of the route, other aircraft, stands
-  const P = plan?.active ? plan.points.map((p) => tag(p.x, p.z, p.name, '#fff', 12, round(8))) : [],
+  const P = plan?.active && !(far && !names) ? plan.points.map((p) => tag(p.x, p.z, p.name, '#fff', 12, round(8))) : [],
     next: Tag[] = P.length ? P.splice(plan.i, 1) : [];
   hold(f.p[0], f.p[2], 13);
   if (plan?.active) for (const p of plan.points) hold(p.x, p.z, 4);
