@@ -31,6 +31,7 @@ import { FRAMES } from '../aircraft/airframe-data';
 import type { AircraftType, AirportData, AirportInfo, Frame, Stand, Vec } from '../core/domain';
 import type { Sim } from '../main';
 import { tr } from '../core/lang';
+import { REGION } from '../core/region';
 
 const YELLOW = '#e3b21c',
   WHITE = '#e8e8e2',
@@ -193,47 +194,23 @@ export class Paint {
 const frame = (x: number, z: number, h: number): Frame => ({ x, z, h, dx: Math.sin(h), dz: -Math.cos(h) });
 export const at = (f: Frame, s: number, t = 0): Vec => [f.x + f.dx * s - f.dz * t, f.z + f.dz * s + f.dx * t];
 
-const IATA: Record<string, string> = {
-  RCTP: 'TPE',
-  RCSS: 'TSA',
-  RCMQ: 'RMQ',
-  RCKH: 'KHH',
-  RCYU: 'HUN',
-  RCFN: 'TTT',
-  RCNN: 'TNN',
-  RCQC: 'MZG',
-  RCKU: 'CYI',
-};
-export const AIRPORTS: AirportInfo[] = [
-  ['RCTP', tr('桃園'), tr('桃園國際機場'), 58821, -130571.5],
-  ['RCSS', tr('松山'), tr('台北松山機場'), 91095.9, -129585.3],
-  ['RCMQ', tr('台中'), tr('台中國際機場'), -2944.6, -40394.3],
-  ['RCKH', tr('高雄'), tr('高雄國際機場'), -30854.6, 146475.5],
-  ['RCYU', tr('花蓮'), tr('花蓮機場'), 98476.5, -13978.8],
-  ['RCFN', tr('台東'), tr('台東豐年機場'), 46405.3, 126750.1],
-  ['RCNN', tr('台南'), tr('台南機場'), -45538.5, 105097.7],
-  ['RCQC', tr('澎湖'), tr('澎湖馬公機場'), -104333.8, 36317.5],
-  ['RCKU', tr('嘉義'), tr('嘉義機場'), -26508.8, 48422],
-].map(([icao, short, name, x, z]: any[]) => ({ icao, iata: IATA[icao], code: `${IATA[icao]} / ${icao}`, short, name, x, z }));
+export const AIRPORTS: AirportInfo[] = REGION.ports.map(({ icao, iata, short, name, x, z }) => ({
+  icao,
+  iata,
+  code: `${iata} / ${icao}`,
+  short,
+  name,
+  x,
+  z,
+}));
 /** Both codes of an airport, such as "TPE / RCTP". */
 export const codes = (icao: string): string => AIRPORTS.find((a) => a.icao === icao)?.code ?? icao;
-const ENGLISH: Record<string, string> = {
-  RCTP: 'Taoyuan',
-  RCSS: 'Songshan',
-  RCMQ: 'Taichung',
-  RCKH: 'Kaohsiung',
-  RCYU: 'Hualien',
-  RCFN: 'Fengnian',
-  RCNN: 'Tainan',
-  RCQC: 'Magong',
-  RCKU: 'Chiayi',
-};
 const files = new Map<string, Promise<AirportData>>();
 export const airportData = (icao: string): Promise<AirportData> => {
   if (!files.has(icao))
     files.set(
       icao,
-      getJson(`data/packs/${icao}.json`)
+      getJson(`${REGION.files}${icao}.json`)
         .then(prepare)
         .catch((e) => {
           files.delete(icao);
@@ -245,7 +222,7 @@ export const airportData = (icao: string): Promise<AirportData> => {
 
 /** Runway ends, stands and the taxi graph, in world metres. */
 function prepare(d: AirportData): AirportData {
-  d.english = ENGLISH[d.icao];
+  d.english = REGION.ports.find((p) => p.icao === d.icao).radio;
   d.short = AIRPORTS.find((a) => a.icao === d.icao).short;
   d.ends = [];
   const rnd = random(hashText(d.icao));
@@ -662,7 +639,9 @@ export class Airport {
   /** Rough maps of what is paved and what belongs to the airport, 4 m cells. */
   maps() {
     const d = this.d,
-      n = (this.n = 1800),
+      // 7.2 km across, or more for an airport whose runways reach further
+      far = Math.max(...d.runways.flatMap((r) => [r.a, r.b].flatMap((p) => [Math.abs(p[0] - d.c[0]), Math.abs(p[1] - d.c[1])]))),
+      n = (this.n = Math.max(1800, Math.ceil((far + 200) / 20) * 10)),
       c = canvas(n),
       g = c.getContext('2d', { willReadFrequently: true }),
       P = ([x, z]) => [(x - d.c[0]) / 4 + n / 2, (z - d.c[1]) / 4 + n / 2],

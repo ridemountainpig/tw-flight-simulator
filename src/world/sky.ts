@@ -6,17 +6,24 @@ import { TYPES } from '../flight/types';
 import { highest } from '../flight/nav';
 import { KINDS } from '../audio/words';
 import { airlineOf, flightFor } from './airlines';
-import { FREQ, alt, unitOf } from '../flight/atc';
+import { CONTROL, CONTROL_ON, alt, unitOf } from '../flight/atc';
 import { Plane, type Traffic } from './traffic';
 import type { Sim } from '../main';
 import type { AircraftType, RunwayEnd, Vec } from '../core/domain';
 import { tr } from '../core/lang';
+import { REGION } from '../core/region';
 const hyp = Math.hypot,
   any = <T>(l: T[]): T => l[Math.floor(Math.random() * l.length)],
   toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by)),
   ahead = (h: number): [number, number] => [Math.sin(h), -Math.cos(h)];
-/** Which way flights leave the island for, degrees. */
-const WAY = { JP: 45, KR: 18, HK: 245, SE: 212, PH: 178, CN: 318, US: 62, EU: 268, HOME: 0 },
+/** Which way flights leave for, degrees. In Japan JP is the west of the country and NJ the north. */
+const WAY =
+    REGION.id === 'jp'
+      ? { JP: 255, NJ: 10, KR: 280, HK: 245, SE: 225, PH: 215, CN: 275, TW: 240, US: 55, EU: 330, HOME: 0 }
+      : { JP: 45, KR: 18, HK: 245, SE: 212, PH: 178, CN: 318, US: 62, EU: 268, HOME: 0 },
+  /** Airports with jets coming and going all day, and those that turboprops link. */
+  MAJOR = REGION.id === 'jp' ? ['RJTT', 'RJAA'] : ['RCTP', 'RCTP', 'RCSS', 'RCKH', 'RCMQ'],
+  LOCAL = REGION.id === 'jp' ? [] : ['RCSS', 'RCQC', 'RCFN', 'RCYU', 'RCKH', 'RCMQ', 'RCNN', 'RCKU'],
   GLIDE = Math.tan(3 * DEG),
   STEP = 1000 * FT,
   POINTS = 44,
@@ -253,9 +260,7 @@ export class Sky {
     }
     if (kind === 'line') {
       // on the way to or from one of the larger airports that the person is not at
-      const a = any(
-        AIRPORTS.filter((q) => ['RCTP', 'RCTP', 'RCSS', 'RCKH', 'RCMQ'].includes(q.icao) && hyp(q.x - P[0], q.z - P[2]) > 34000),
-      );
+      const a = any(AIRPORTS.filter((q) => MAJOR.includes(q.icao) && hyp(q.x - P[0], q.z - P[2]) > 34000));
       if (!a) return;
       const id = any(['A321', 'A321', 'B737', 'A320', 'A350', 'B787', 'B777']),
         F = flightFor(id, a.icao),
@@ -283,10 +288,11 @@ export class Sky {
         out: !arr,
       });
     }
-    const L2 = AIRPORTS.filter((q) => ['RCSS', 'RCQC', 'RCFN', 'RCYU', 'RCKH', 'RCMQ', 'RCNN', 'RCKU'].includes(q.icao)),
+    const L2 = AIRPORTS.filter((q) => LOCAL.includes(q.icao)),
       a = any(L2),
-      b = any(L2),
-      l = hyp(b.x - a.x, b.z - a.z);
+      b = any(L2);
+    if (!a || !b) return;
+    const l = hyp(b.x - a.x, b.z - a.z);
     if (l < 60000) return;
     const spots = [];
     for (let s = 15000; s < l - 30000; s += 5000) {
@@ -544,9 +550,9 @@ export class Sky {
     this.talk = 4;
     if (f.onGround || A.desk !== 'app' || A.queue.length || A.speaking > 0 || sim.teacher || (!sim.set.speech && sim.ui?.open !== 'atc'))
       return;
-    const ctl = A.freq === FREQ.control,
+    const ctl = A.freq === CONTROL_ON,
       U = unitOf(sim.airport?.d.icao ?? sim.from),
-      me = ctl ? 'Taipei Control' : `${U.app} Approach`,
+      me = ctl ? CONTROL : `${U.app} Approach`,
       L = this.T.list
         .filter(
           (q) =>
@@ -592,7 +598,7 @@ export class Sky {
     }
     if (up && !ctl && y > 4800) {
       q.quiet = sim.time + 900;
-      return A.chatter(`${c}, contact Taipei Control, ${FREQ.control}, good day.`, 'app');
+      return A.chatter(`${c}, contact ${CONTROL}, ${CONTROL_ON}, good day.`, 'app');
     }
     if (down && q.port) {
       q.told = true;

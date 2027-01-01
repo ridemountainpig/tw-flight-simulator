@@ -8,6 +8,7 @@ import { photoMap, round, tagsOut, type Tag } from '../cockpit/instruments-map';
 import type { AircraftType } from '../core/domain';
 import type { Sim } from '../main';
 import { tr } from '../core/lang';
+import { REGION } from '../core/region';
 const $ = (id: string): any => document.getElementById(id),
   hyp = Math.hypot,
   OWN = '#ffcf1a',
@@ -398,10 +399,10 @@ export class Planner {
       X = P.map((p) => p.x),
       Z = P.map((p) => p.z),
       all = !this.list.length,
-      a = Math.min(...X, all ? -60000 : 1e9),
-      b = Math.max(...X, all ? 125000 : -1e9),
-      c = Math.min(...Z, all ? -148000 : 1e9),
-      d = Math.max(...Z, all ? 222000 : -1e9),
+      a = Math.min(...X, all ? REGION.frame[0] : 1e9),
+      b = Math.max(...X, all ? REGION.frame[1] : -1e9),
+      c = Math.min(...Z, all ? REGION.frame[2] : 1e9),
+      d = Math.max(...Z, all ? REGION.frame[3] : -1e9),
       m = Math.min(w, h);
     this.x = (a + b) / 2;
     this.z = (c + d) / 2;

@@ -23,11 +23,14 @@ import type { Mission } from '../play/events';
 import { COMMA, GUIDE, LANG, LOCALE, label, tr } from '../core/lang';
 import { filled, slide } from './controls';
 import { pick, picking, close as unpick, type Choice } from './pick';
+import { CHOICES, REGION, own } from '../core/region';
 const $ = (id: string): any => document.getElementById(id),
   hyp = Math.hypot,
   esc = (t: string) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
   hm = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60 + 0.01)).padStart(2, '0')}`,
   num = (n: number) => Math.round(n).toLocaleString('en-US');
+/** The airport where an aircraft of this type is based, when that is on this map. */
+const baseOf = (type: string) => AIRPORTS.find((a) => a.icao === TYPES[type].home)?.icao;
 const TABS = [
   ['free', tr('自由飛行')],
   ['challenge', tr('降落挑戰')],
@@ -35,7 +38,7 @@ const TABS = [
   ['lesson', tr('教學')],
   ['career', tr('生涯')],
   ['more', tr('說明')],
-];
+].filter(([k]) => REGION.games || k === 'free' || k === 'more');
 /** Every page of the panel beside the view: name and icon. */
 const PAGE = {
   check: [
@@ -362,12 +365,12 @@ export class UI {
     this.o = {
       type: 'A320',
       livery: 0,
-      from: 'RCTP',
+      from: REGION.home,
       runway: '',
       stand: '',
       start: 'stand',
       state: 'ready',
-      to: 'RCKH',
+      to: REGION.away,
       arrive: '',
       weather: 1,
       wind: 8,
@@ -375,7 +378,7 @@ export class UI {
       gust: 0,
       hour: 17,
       traffic: true,
-      ...save.get('last', {}),
+      ...save.get(own('last'), {}),
     };
     this.o.via = readMarks(this.o.via);
     if (!save.get('dusk')) {
@@ -401,6 +404,7 @@ export class UI {
       addEventListener('focusin', wake);
     }
     $('top').innerHTML =
+      `<label class="lang region" title="${tr('地圖')}">${pick({ id: 'region', label: tr('地圖') }, CHOICES, REGION.id)}</label>` +
       `<label class="lang" title="Language">${GLOBE}${pick(
         { id: 'lang', label: 'Language' },
         [
@@ -624,7 +628,7 @@ export class UI {
       t = tr`油量 ${num(k.fuel)} 公斤，煞車片剩 ${Math.round((1 - k.brake) * 100)}%，已飛 ${(k.min / 60).toFixed(1)} 小時`;
     return `<button class="resume" data-ui="resume" data-v="" ${press(on)}><b>${on ? tr`從${at}接續` : tr`上次停在${at}，按這裡接續`}</b><small>${t}</small></button>`;
   }
-  /** The opening screen: a chart of Taiwan to pick a route on, the aircraft waiting at the airport, and under it a flight progress strip with one cell for each thing there is to choose. */
+  /** The opening screen: a chart to pick a route on, the aircraft waiting at the airport, and under it a flight progress strip with one cell for each thing there is to choose. */
   hero() {
     const o = this.o,
       T = TYPES[o.type],
@@ -655,17 +659,18 @@ export class UI {
     if (held) (H.querySelector(held) as HTMLElement)?.focus({ preventScroll: true });
     this.isle();
   }
-  /** The chart beside the menu. It fills its column, whatever the shape of that is, and always holds all of the main island and Penghu. */
+  /** The chart beside the menu. It fills its column, whatever the shape of that is, and always holds all the airports. */
   isle() {
     const m = $('isleMap'),
       w = m.clientWidth,
       h = m.clientHeight;
     this.sim.cams.side = w ? m.getBoundingClientRect().right / innerWidth : 0;
     if (!w || !h) return;
-    const half = Math.max(142000, (206000 * w) / h),
+    const { x, z, rx, rz } = REGION.chart,
+      half = Math.max(rx, (rz * w) / h),
       tall = (half * h) / w;
-    this.satellite(m, 4000, 38000, half);
-    const t = this.route(4000, 38000, half, tall);
+    this.satellite(m, x, z, half);
+    const t = this.route(x, z, half, tall);
     if (this.isleKey !== t) {
       const at = (document.activeElement as HTMLElement)?.closest?.('#islePins') ? (document.activeElement as HTMLElement).dataset.v : '';
       $('islePins').innerHTML = this.isleKey = t;
@@ -695,7 +700,7 @@ export class UI {
       line +
       AIRPORTS.map(
         (q) =>
-          tr`<button class="pin${q.icao === 'RCQC' ? ' over' : q.icao !== 'RCTP' && q.x > 40000 ? ' east' : ''}" data-ui="pin" data-v="${q.icao}" ${press(q.icao === o.from || (b && q.icao === o.to))} title="飛往${q.name}" style="left:${50 + ((q.x - x) / rx) * 50}%;top:${50 + ((q.z - z) / rz) * 50}%"><i></i><span>${q.short}</span></button>`,
+          tr`<button class="pin${q.icao === 'RCQC' ? ' over' : !['RCTP', 'RJAA'].includes(q.icao) && q.x > 40000 ? ' east' : ''}" data-ui="pin" data-v="${q.icao}" ${press(q.icao === o.from || (b && q.icao === o.to))} title="飛往${q.name}" style="left:${50 + ((q.x - x) / rx) * 50}%;top:${50 + ((q.z - z) / rz) * 50}%"><i></i><span>${q.short}</span></button>`,
       ).join('')
     );
   }
@@ -886,7 +891,7 @@ export class UI {
     }`;
   }
   begin(o) {
-    save.set('last', this.o);
+    save.set(own('last'), this.o);
     this.last = o;
     this.sim.begin(o);
   }
@@ -1529,16 +1534,16 @@ export class UI {
       o.type = v;
       o.livery = 0;
       o.stand = '';
-      if (TYPES[v].home && !was.home && o.from === 'RCTP') {
-        o.from = TYPES[v].home;
+      if (baseOf(v) && !baseOf(was.id) && o.from === REGION.home) {
+        o.from = baseOf(v);
         o.home = true;
         o.runway = o.arrive = '';
-        if (o.to === o.from) o.to = 'RCTP';
-      } else if (o.home && !TYPES[v].home) {
-        o.from = 'RCTP';
+        if (o.to === o.from) o.to = REGION.home;
+      } else if (o.home && !baseOf(v)) {
+        o.from = REGION.home;
         o.home = false;
         o.runway = o.arrive = '';
-        if (o.to === o.from) o.to = 'RCKH';
+        if (o.to === o.from) o.to = REGION.away;
       }
     }
     if (a === 'livery') o.livery = +v;
@@ -1999,10 +2004,21 @@ export class UI {
       k = (i as any).dataset.k ?? (i as any).id;
     if ((i as any).id === 'lang') {
       save.set('lang', (i as any).value);
-      save.set('last', { ...o });
+      save.set(own('last'), { ...o });
       // Each language has its own page. The address carries the choice where nothing can be kept.
       const to = (i as any).value;
       location.href = new URL((to === 'zh' ? './' : `${to}/`) + (save.get('lang') === to ? '' : `#lang=${to}`), document.baseURI).href;
+      return;
+    }
+    if ((i as any).id === 'region') {
+      save.set(own('last'), { ...o });
+      save.set('region', (i as any).value);
+      // An address that names a region would bring that one back.
+      const to = new URL(location.href);
+      to.searchParams.delete('map');
+      if (save.get('region') !== (i as any).value) to.searchParams.set('map', (i as any).value);
+      if (to.href === location.href) location.reload();
+      else location.replace(to);
       return;
     }
     if ((i as any).id === 'lists') {

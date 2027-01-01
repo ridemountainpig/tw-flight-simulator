@@ -4,12 +4,13 @@
 
 `LICENSE`（MIT）只涵蓋本專案自己寫的程式。`public/data/` 內的地圖資料不是 MIT，請依下表的授權使用。
 
-## 地圖資料（`public/data/packs/`）
+## 地圖資料（`public/data/packs/`、`public/data/japan/`）
 
 | 內容 | 來源 | 授權與標示 |
 |---|---|---|
 | 建築、滑行道、停機坪、道路 | [Overture Maps](https://overturemaps.org/)，含 [OpenStreetMap](https://www.openstreetmap.org/copyright) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。© OpenStreetMap contributors, Overture Maps Foundation。部分道路來自 TomTom，經 Overture 以 ODbL 提供。其他來源見 [Overture attribution](https://docs.overturemaps.org/attribution/) |
 | 建築（台灣、金門、馬祖的多數輪廓，經 Overture 取得） | Qian Shi 等，[A first high-quality vector data of buildings in East Asian countries based on a comprehensive large-scale mapping framework](https://doi.org/10.5281/zenodo.8174931)，Zenodo，2023 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，已簡化並重新打包 |
+| 建築（關東的一部分，經 Overture 取得） | [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。關東的小型建築已合併簡化 |
 | 衛星影像 | ESA WorldCover 2021 的 Sentinel-2 合成影像，調整過顏色與投影 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium |
 | 地表分類 | [ESA WorldCover 2021](https://esa-worldcover.org/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。標示同上 |
 | 地形高度 | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)，機場附近整平過 | [各來源的標示](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)。SRTM 與 GMTED2010 data courtesy of the U.S. Geological Survey；ETOPO1 由 U.S. National Oceanic and Atmospheric Administration 提供 |
@@ -91,12 +92,13 @@ SOFTWARE.
 
 `LICENSE` (MIT) covers only the code written for this project. The map data in `public/data/` is not MIT. Use it under the licences below.
 
-### Map data (`public/data/packs/`)
+### Map data (`public/data/packs/`, `public/data/japan/`)
 
 | Content | Source | Licence and attribution |
 |---|---|---|
 | Buildings, taxiways, aprons, roads | [Overture Maps](https://overturemaps.org/), including [OpenStreetMap](https://www.openstreetmap.org/copyright) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © OpenStreetMap contributors, Overture Maps Foundation. Some roads come from TomTom, provided through Overture under ODbL. For other sources see [Overture attribution](https://docs.overturemaps.org/attribution/) |
 | Buildings (most outlines in Taiwan, Kinmen and Matsu, obtained through Overture) | Qian Shi et al., [A first high-quality vector data of buildings in East Asian countries based on a comprehensive large-scale mapping framework](https://doi.org/10.5281/zenodo.8174931), Zenodo, 2023 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplified and repacked |
+| Buildings (some of those in Kanto, obtained through Overture) | [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Small buildings in Kanto are merged and simplified |
 | Satellite imagery | The Sentinel-2 composite of ESA WorldCover 2021, with changed colours and projection | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium |
 | Land cover | [ESA WorldCover 2021](https://esa-worldcover.org/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Same attribution |
 | Terrain height | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), flattened near airports | [Attribution of each source](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). SRTM and GMTED2010 data courtesy of the U.S. Geological Survey; ETOPO1 provided by the U.S. National Oceanic and Atmospheric Administration |

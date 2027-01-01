@@ -4,6 +4,7 @@ import { AIRPORTS } from '../world/airport';
 import { TRAFFIC, chart, diamond } from '../cockpit/instruments-map';
 import type { Sim } from '../main';
 import { SANS, tr } from '../core/lang';
+import { REGION } from '../core/region';
 const $ = (id: string): any => document.getElementById(id),
   hyp = Math.hypot;
 const FONT = `${SANS}, Arial, sans-serif`;
@@ -295,7 +296,7 @@ export class BigMap {
       mins = f.gs > 20 ? Math.round(far / f.gs / 60) : null,
       line = q
         ? tr`<b>${P ? (P as any).n : tr`下一點 ${(q as any).name}`}</b> ${(far / NM).toFixed(far < 18520 ? 1 : 0)} 浬　方位 ${String(bear).padStart(3, '0')}°${mins !== null ? tr`　約 ${Math.max(1, mins)} 分鐘` : ''}${(P as any)?.q ? tr`　高度 ${(Math.round((P as any).q.p[1] / 0.3048 / 100) * 100).toLocaleString('en')} 呎` : ''}`
-        : tr`<b>${s.airport?.short ?? tr('台灣')}</b> 對地 ${Math.round(f.gs / KT)} 節　點機場可看距離`;
+        : tr`<b>${s.airport?.short ?? REGION.name}</b> 對地 ${Math.round(f.gs / KT)} 節　點機場可看距離`;
     const i = $('mapInfo');
     if (i.html !== line) i.innerHTML = i.html = line;
     plan.style.bottom = `${this.box.clientHeight - c.offsetTop - c.clientHeight + 8}px`;

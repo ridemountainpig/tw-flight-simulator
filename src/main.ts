@@ -24,7 +24,8 @@ import { commandCue, switchCue } from './audio/cues';
 import { Cameras, quick } from './render/cameras';
 import { Keeper } from './play/hangar';
 import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } from './play/play';
-import { PLACES, taipei101, sky85 } from './core/places';
+import { REGION } from './core/region';
+import { PLACES, TOWERS } from './core/places';
 import { Mission } from './play/events';
 import { UI } from './ui/ui';
 import { Hud } from './ui/hud';
@@ -232,7 +233,7 @@ export class Sim {
     E.attach(T);
     this.ui = new UI(this);
     this.guard();
-    this.ui.progress(tr('載入台灣地形'), 0.08);
+    this.ui.progress(REGION.loading, 0.08);
     for (;;)
       try {
         await T.start();
@@ -242,7 +243,7 @@ export class Sim {
         T.packs.clear();
         T.tiles.clear();
         await this.ui.failed(e);
-        this.ui.progress(tr('載入台灣地形'), 0.08);
+        this.ui.progress(REGION.loading, 0.08);
       }
     this.ui.progress(tr('準備飛機與儀表'), 0.9);
     await new Promise((r) => setTimeout(r, 30));
@@ -266,10 +267,7 @@ export class Sim {
       slick: 0,
       warm: 7,
     };
-    this.towers = [
-      [new Prop(T, taipei101()), 92299, -125899],
-      [new Prop(T, sky85()), -35957, 142632],
-    ];
+    this.towers = TOWERS.map(([shape, x, z]) => [new Prop(T, shape()), x, z]);
     this.f = new Flight(this.world, TYPES.A320);
     this.ap = new Autopilot(this.f);
     this.sys = new Systems(this);
@@ -490,9 +488,9 @@ export class Sim {
     this.world.slick = u.uWet.value * (0.5 + Math.min(1, this.rain) * 0.5);
     const d = this.minuteOfDay / 60;
     this.world.warm = [7, 13, 9, 2][this.set.season] + 3.5 * Math.cos(((d - 14) / 12) * Math.PI) - Math.min(1, this.rain) * 2;
-    const date = Date.UTC(new Date(this.day0).getFullYear(), [3, 6, 9, 0][this.set.season], 15) + (d - 8) * 36e5;
-    u.uSnow.value.set([3650, 9e3, 9e3, 3200][this.set.season], [0.15, 0, 0.75, 0.55][this.set.season]);
-    u.uSun.value.set(...sunFor(date, 121, 23.8));
+    const date = Date.UTC(new Date(this.day0).getFullYear(), [3, 6, 9, 0][this.set.season], 15) + (d - REGION.zone) * 36e5;
+    u.uSnow.value.set(...REGION.snow[this.set.season]);
+    u.uSun.value.set(...sunFor(date, ...REGION.sun));
     u.uNight.value = smooth(0.04, -0.12, u.uSun.value.y);
   }
   /** Rain falling at a place. Mirrors the shader. */

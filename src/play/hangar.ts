@@ -2,6 +2,7 @@
 import { save } from './play';
 import { clamp } from '../core/core';
 import type { Sim } from '../main';
+import { own } from '../core/region';
 
 export interface Kept {
   /** Airport and stand where it was last left; the stand is empty when it stopped somewhere else. */
@@ -13,7 +14,7 @@ export interface Kept {
   /** Minutes flown. */
   min: number;
 }
-const all = (): Record<string, Kept> => save.get('hangar', {}),
+const all = (): Record<string, Kept> => save.get(own('hangar'), {}),
   key = (type: string, livery: number) => `${type}-${livery}`,
   /** Metres of full braking that a set of linings lasts. */
   LIFE = 70000;
@@ -24,7 +25,7 @@ export const hangar = {
     const a = all();
     if (k) a[key(type, livery)] = k;
     else delete a[key(type, livery)];
-    save.set('hangar', a);
+    save.set(own('hangar'), a);
   },
 };
 

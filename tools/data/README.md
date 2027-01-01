@@ -38,6 +38,21 @@
 
 `towns.py` 只重做建築的高度。
 
+## 日本
+
+`japan/` 產生 `public/data/japan/`。全日本共用一套格子（`japan/grid.py`）：麥卡托投影，最大的格子邊長 327.68 公里，從日本西北角開始編號，所以相鄰地區的圖磚一定接得起來。目前只有關東，也就是第 5 欄第 4 列。
+
+在一個空的工作資料夾裡準備好 `ourairports/`（見上方）、`dem/`、`packs/`，然後依序執行：
+
+1. `fetch.py dem`、`fetch.py airports`，以及每一塊要有建築的地方各跑一次 `fetch.py bX-Y`，例如 `b5-4`
+2. `airports.py layout`：跑道、滑行道、停機坪
+3. `ground.py`：高度與地表分類，並把機場整平
+4. `airports.py site`：停機位、道路與機場建築
+5. `tiles.py block X Y`（每塊一次）、`tiles.py rest`、`tiles.py base`、`tiles.py show`
+6. 把 `packs/` 裡的 `.bin` 與 `.json` 複製到 `public/data/japan/`
+
+東京太密，一塊 10 公里見方的圖磚超過 5.2 萬棟時，相鄰的小房子會合併成一棟。機場 5.5 公里內、較高或較大的建築不合併。
+
 ---
 
 ## English
@@ -77,3 +92,18 @@ The Hengchun peninsula, Lanyu, Kinmen, Matsu and Pengjia Islet were added later.
 6. `showpacks.py` makes `show-*.bin`, the airport surroundings behind the main menu
 
 `towns.py` only redoes the building heights.
+
+### Japan
+
+`japan/` makes `public/data/japan/`. All of Japan shares one grid (`japan/grid.py`): Mercator, with the largest tiles 327.68 km wide, counted from the north-west corner of the country, so tiles of neighbouring regions always meet. Only Kanto, column 5 and row 4, exists so far.
+
+Prepare `ourairports/` (see above), `dem/` and `packs/` in an empty working folder, then run in this order:
+
+1. `fetch.py dem`, `fetch.py airports`, and `fetch.py bX-Y` once for each block that should have buildings, such as `b5-4`
+2. `airports.py layout`: runways, taxiways and aprons
+3. `ground.py`: height and land cover, with the airports flattened
+4. `airports.py site`: stands, roads and airport buildings
+5. `tiles.py block X Y` for each block, then `tiles.py rest`, `tiles.py base` and `tiles.py show`
+6. Copy the `.bin` and `.json` files of `packs/` to `public/data/japan/`
+
+Tokyo is too dense to draw house by house. In a 10 km tile with more than 52 000 buildings, small neighbours are merged into one. Buildings within 5.5 km of an airport and the taller or larger ones are kept as they are.
