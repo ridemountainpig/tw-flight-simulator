@@ -2804,14 +2804,17 @@ body:lang(ja) {
   display: none;
 }
 #hero {
-  grid-template-rows: 1fr auto;
-  gap: 8px;
+  grid-template-rows: 1fr auto auto;
 }
-#menu #hero > :last-child {
+#menu #hero > .resume {
   grid-row: 2;
+}
+#menu #hero > .slip {
+  grid-row: 3;
 }
 #menu .resume {
   justify-self: start;
+  margin-bottom: 8px;
   pointer-events: auto;
   display: grid;
   text-align: left;
@@ -4220,4 +4223,214 @@ body:lang(ja) {
     font-size: 10.5px;
     letter-spacing: -0.05em;
   }
+}
+/* Choosing waypoints: a chart with the list beside it, or under it on a phone held upright */
+#planner {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  background: #0d1417;
+  outline: none;
+}
+#planner .chart {
+  position: relative;
+  min-height: 0;
+}
+#planner canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+#planner .zoom {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  top: max(12px, env(safe-area-inset-top));
+  display: flex;
+  gap: 6px;
+}
+#planner .zoom button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 15px;
+}
+#planner .zoom button:nth-child(-n + 2) {
+  font-size: 20px;
+}
+#planner .side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) 14px;
+  border-left: 1px solid var(--line);
+}
+#planner h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#planSum {
+  margin: 2px 0 8px;
+  color: var(--soft);
+  font-size: 14px;
+}
+#planList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#planList li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 46px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--line);
+}
+#planList li.on {
+  background: var(--ink2);
+}
+#planList .end {
+  min-height: 36px;
+  color: var(--soft);
+}
+#planList i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--sign);
+  color: #15110a;
+  font:
+    800 13px/22px Arial,
+    sans-serif;
+  text-align: center;
+}
+#planList .bad i {
+  background: #ff5a4f;
+}
+#planList span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planList small {
+  flex: none;
+  color: var(--soft);
+  margin-right: 4px;
+}
+#planList button {
+  flex: none;
+  width: 38px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+}
+#planList svg {
+  width: 20px;
+  height: 20px;
+}
+#planSay {
+  margin: 8px 0;
+  min-height: 21px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#planSay.bad {
+  color: #ff9a92;
+  font-weight: 700;
+}
+#planner .row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+}
+#planner .row button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+#planner .row .main {
+  flex-grow: 1.6;
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  #planner {
+    grid-template: minmax(0, 1fr) minmax(0, 46%) / minmax(0, 1fr);
+  }
+  #planner .side {
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  #planner {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  #planner .side {
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  #planner h2 {
+    font-size: 16px;
+  }
+  #planList li:not(.end) small {
+    display: none;
+  }
+  #planList button {
+    width: 34px;
+  }
+  #planSum {
+    margin-bottom: 2px;
+  }
+  #planSay {
+    margin: 4px 0;
+    font-size: 13px;
+  }
+}
+#bigMap #mapPlan,
+.touch #bigMap #mapPlan {
+  position: absolute;
+  flex: none;
+  right: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.way .stop {
+  stroke: var(--sign);
+  stroke-width: 11px;
+  stroke-dasharray: none;
+}
+#menu #hero > .plan {
+  margin-bottom: 8px;
+  justify-self: start;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: 0 2px 10px rgba(8, 30, 38, 0.3);
+  font-weight: 700;
+}
+#hero > .plan svg {
+  width: 20px;
+  height: 20px;
 }

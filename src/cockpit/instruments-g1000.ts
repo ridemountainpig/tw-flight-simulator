@@ -150,7 +150,9 @@ export function g1000pfd(g, sim: Sim) {
   text(g, `NAV1 ${ap.ils?.freq ?? '110.30'}`, 8, 14, C.white, 13, 'left');
   text(
     g,
-    plan?.active ? `→ ${plan.next.name}  ${(Math.hypot(plan.next.x - f.p[0], plan.next.z - f.p[2]) / NM).toFixed(1)}NM` : '',
+    plan?.active
+      ? `→ ${plan.next.code ?? plan.next.name}  ${(Math.hypot(plan.next.x - f.p[0], plan.next.z - f.p[2]) / NM).toFixed(1)}NM`
+      : '',
     300,
     14,
     C.magenta,

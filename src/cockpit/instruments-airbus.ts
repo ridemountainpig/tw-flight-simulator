@@ -158,7 +158,7 @@ export const profile: Foot = (g, sim, h) => {
       at = [p.x, p.z];
       if (p.alt != null) {
         g.lineTo(X(d), Y(p.alt));
-        marks.push([X(d), Y(p.alt), p.name]);
+        marks.push([X(d), Y(p.alt), p.code ?? p.name]);
       }
       if (d > R) break;
     }

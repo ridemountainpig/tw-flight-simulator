@@ -286,6 +286,7 @@ export interface FlightOptions {
   lesson?: any;
   job?: any;
   home?: boolean;
+  /** Waypoints chosen by the player. */ via?: { x: number; z: number; n?: number }[];
   /** Set while the flight goes on from where this aircraft was left. */
   kept?: string;
 }

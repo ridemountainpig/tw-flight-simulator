@@ -400,7 +400,7 @@ export function fmc(g: G, sim: Sim, page: string) {
       at = [p.x, p.z];
       T(`${pad((crs + 360) % 360)}°`, 14, row(i) - 19, C.white, 12);
       T(`${d(leg)}NM`, 190, row(i) - 19, C.white, 12, 'right');
-      T(p.name, 12, row(i), i ? C.white : C.magenta, 20);
+      T(p.code ?? p.name, 12, row(i), i ? C.white : C.magenta, 20);
       T(`${p.alt != null && p.alt < 3050 ? 180 : 250}/`, 312, row(i), C.white, 17, 'right');
       T(level(p.alt ?? plan.cruise), 388, row(i), C.white, 17, 'right');
     });
@@ -467,7 +467,7 @@ export function fmc(g: G, sim: Sim, page: string) {
       at = [p.x, p.z];
       const s = sum / Math.max(f.gs, 70),
         m = sim.minuteOfDay + s / 60;
-      T(p.name, 12, row(i), i ? C.white : C.magenta, 19);
+      T(p.code ?? p.name, 12, row(i), i ? C.white : C.magenta, 19);
       T(d(sum), 200, row(i), C.white, 18, 'right');
       T(`${pad(((m / 60) | 0) % 24, 2)}${pad((m % 60) | 0, 2)}Z`, 290, row(i), C.white, 18, 'right');
       T((Math.max(0, f.fuel - ff * s) / 1000).toFixed(1), 388, row(i), C.white, 18, 'right');

@@ -852,7 +852,7 @@ export function navigation(g, sim, w = 512, h = 512, { arc = sim.sys.ndMode !== 
         g.rotate(Math.PI / 4);
         g.strokeRect(-4.5, -4.5, 9, 9);
         g.restore();
-        text(g, q.name, 11, -9, g.strokeStyle, 13, 'left');
+        text(g, q.code ?? q.name, 11, -9, g.strokeStyle, 13, 'left');
         if (sys.cstr && q.alt != null) text(g, Math.round(q.alt / FT / 10) * 10, 11, 6, C.magenta, 11, 'left');
       });
     });
@@ -967,7 +967,7 @@ export function navigation(g, sim, w = 512, h = 512, { arc = sim.sys.ndMode !== 
     const n = plan.next,
       d = Math.hypot(n.x - f.p[0], n.z - f.p[2]) / NM,
       b = wrap(Math.atan2(n.x - f.p[0], -(n.z - f.p[2])) / DEG);
-    text(g, n.name, w - 12, 18, boeing ? C.magenta : C.white, 17, 'right');
+    text(g, n.code ?? n.name, w - 12, 18, boeing ? C.magenta : C.white, 17, 'right');
     text(g, `${pad(b)}°`, w - 12, 40, C.green, 16, 'right');
     text(g, `${d.toFixed(1)} NM`, w - 12, 60, C.green, 16, 'right');
     const e = (d / Math.max(60, f.gs / KT)) * 60 + sim.minuteOfDay;
@@ -1131,7 +1131,7 @@ export function mcdu(g, sim, page = sim.sys.mcdu ?? 'F-PLN') {
     plan.points.slice(plan.i, plan.i + 6).forEach((p, i) => {
       dist += i ? p.leg : Math.hypot(p.x - f.p[0], p.z - f.p[2]);
       const m = sim.minuteOfDay + dist / Math.max(f.gs, 70) / 60;
-      T(p.name, 12, row(i), i ? C.green : C.white, 20);
+      T(p.code ?? p.name, 12, row(i), i ? C.green : C.white, 20);
       T(`${pad(((m / 60) | 0) % 24, 2)}${pad((m % 60) | 0, 2)}`, 188, row(i), C.green, 18);
       T(
         p.alt != null ? `/${Math.round(p.alt / FT / 10) * 10}` : `/FL${pad(plan.cruise / FT / 100)}`,

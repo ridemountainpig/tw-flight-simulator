@@ -43,6 +43,7 @@ pnpm format      # 用 Prettier 整理格式
 | 降落挑戰、單項練習、生涯等級 | `src/play/play.ts` |
 | 從零開始的教學 | `src/play/tutor.ts` |
 | 故障處理步驟 | `src/play/drills.ts` |
+| 自訂航點 | `src/ui/planner.ts`、`src/flight/waypoints.ts`、`src/flight/nav.ts` |
 | 選單與工具列 | `src/ui/ui.ts`、`src/style.css` |
 
 ## 修改時要注意
@@ -98,6 +99,7 @@ The map is cut into small tiles, and only those near the aircraft are downloaded
 | Landing challenges, single lessons and career ranks | `src/play/play.ts` |
 | The lessons for beginners | `src/play/tutor.ts` |
 | Emergency procedures | `src/play/drills.ts` |
+| Waypoints chosen by the player | `src/ui/planner.ts`, `src/flight/waypoints.ts`, `src/flight/nav.ts` |
 | Menus and toolbar | `src/ui/ui.ts`, `src/style.css` |
 
 ## Keep in mind

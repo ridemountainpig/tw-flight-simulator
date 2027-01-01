@@ -372,7 +372,7 @@ export const cdu = (k: number) => (g: CanvasRenderingContext2D, sim: Sim, w: num
   } else {
     l('FLIGHT PLAN', 18, W, 150, 'center');
     (P?.points ?? []).slice(Math.max(0, (P?.i ?? 0) - 0), (P?.i ?? 0) + 4).forEach((q, i: number) => {
-      l(q.name, 50 + i * 30, i ? G : M);
+      l((q as any).code ?? q.name, 50 + i * 30, i ? G : M);
       l(`${(Math.hypot(q.x - f.p[0], q.z - f.p[2]) / NM).toFixed(1)}`, 50 + i * 30, i ? G : M, 290, 'right');
     });
     if (!P) l('NO ROUTE', 60, Y);
