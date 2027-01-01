@@ -199,6 +199,7 @@ export class Sim {
       speech: true,
       guideVoice: true,
       hud: true,
+      headUp: true,
       names: false,
       planes: true,
       quality: 'auto',
@@ -971,6 +972,7 @@ export class Sim {
       this.challenge = o.challenge ?? null;
       this.job = o.job ?? null;
       this.lesson = o.lesson ? { l: o.lesson, i: 0, m: {} } : null;
+      if (o.lesson) this.set.headUp = true; // the lessons point at it
       this.target = null;
       this.advice.reset();
       this.drill.reset();
@@ -1777,6 +1779,10 @@ export class Sim {
         this.set.names && k === 'names' ? 3200 : 1100,
       );
       if (k === 'names' && this.set.names && this.cams.view !== 'cockpit') this.view('cockpit');
+    } else if (k === 'headUp') {
+      this.set.headUp = this.set.headUp === false;
+      this.store();
+      this.note(this.set.headUp ? tr('抬頭顯示器開啟') : tr('抬頭顯示器關閉'), false, 1100);
     } else if (k === 'bigmap') this.bigMap.toggle();
     else if (k === 'hide') this.ui.hide();
     else if (k === 'photo') this.ui.photo();

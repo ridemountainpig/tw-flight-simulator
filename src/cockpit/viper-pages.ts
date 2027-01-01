@@ -53,7 +53,7 @@ export function hud(g: CanvasRenderingContext2D, sim: Sim, w: number, h: number)
     c = '#5cff86',
     gear = f.gear > 0.5;
   g.clearRect(0, 0, w, h);
-  if (sim.set.hudOff) return;
+  if (sim.set.headUp === false) return;
   g.strokeStyle = c;
   g.lineWidth = 2.6;
   g.shadowColor = '#22ff55';
