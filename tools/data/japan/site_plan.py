@@ -1,9 +1,50 @@
 # The second step of airports.py: where aircraft park, the roads around, and every building of the airport with what it is.
 import collections, glob, json, math, re
-import numpy as np, pyarrow.parquet as pq, shapely
+import numpy as np, pyarrow.parquet as pq, shapely, shapely.ops
 from grid import HALF, xz
 
-WIDTH = dict(motorway=22, trunk=18, primary=16, secondary=13, tertiary=10, residential=6.5, unclassified=6.5, service=5, living_street=5)
+# Widths in metres for traffic both ways, and for one carriageway of a divided road.
+WIDTH = dict(motorway=18, trunk=14, primary=13, secondary=11, tertiary=8.5, residential=6.5, unclassified=6.5, service=5, living_street=5)
+ONEWAY = dict(motorway=10.5, trunk=9.5, primary=9.5, secondary=7, tertiary=6)
+# How each terminal is drawn, see LOOKS in src/world/facilities.ts: its main hall, and its piers with a p behind.
+STYLE = [('RJTT', '第1', 'tt1'), ('RJTT', '第2', 'tt2'), ('RJTT', '第3', 'tt3'), ('RJAA', '第1', 'aa1'), ('RJAA', '第2', 'aa2'), ('RJAA', '第3', 'aa3')]
+polys = lambda g: [q for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon']
+
+
+def wings(g, R=24):
+    """A terminal's main halls and its piers, without the boarding bridges that the map draws as part of the building."""
+    def push(q, m):
+        return q.buffer(m, join_style='mitre', mitre_limit=1.8)
+
+    g = shapely.simplify(push(push(push(g.buffer(0).buffer(-6), 6), 6), -6), 2)
+    halls = [shapely.simplify(q, 3) for q in polys(push(g.buffer(-R), R).intersection(g)) if q.area > 3000]
+    H = shapely.unary_union(halls)
+    piers = [shapely.simplify(q, 2.5) for q in polys(push(g.difference(H).buffer(-6), 7.5).intersection(g)) if q.area > 500]
+    return halls, piers
+
+
+def open_air(r):
+    """The parts of a road or railway that can be seen from above: not in a tunnel, under a roof or below ground."""
+    hide = []
+    for flags in (r.road_flags, r.rail_flags):
+        for q in flags if flags is not None else []:
+            if set(q['values']) & {'is_tunnel', 'is_indoor', 'is_covered', 'is_abandoned', 'is_under_construction', 'is_disused'}:
+                hide.append(q['between'])
+    for q in r.level_rules if r.level_rules is not None else []:
+        if q['value'] < 0:
+            hide.append(q['between'])
+    if any(b is None for b in hide):
+        return []
+    at, out = 0.0, []
+    for a, b in sorted(map(tuple, hide)) + [(1.0, 1.0)]:
+        if a > at:
+            out.append((at, a))
+        at = max(at, b)
+    return out
+
+
+def oneway(r):
+    return any(q['access_type'] == 'denied' and q['when'] and q['when']['heading'] == 'backward' for q in (r.access_restrictions if r.access_restrictions is not None else []))
 
 
 def table(f, cols):
@@ -13,18 +54,20 @@ def table(f, cols):
 
 def kind(name, cl, area, touch):
     n = name or ''
+    if cl in ('parking', 'parking_garage'):
+        return 'park'
+    if cl == 'hotel' or 'ホテル' in n:
+        return 'hotel'
     if re.search('ターミナル|サテライト|[Tt]erminal|[Ss]atellite|旅客', n) and not re.search('貨物|[Cc]argo|バス|駅|駐車|[Pp]arking|倉庫|京浜|連絡', n) and area > 2500:
         return 'term'
     if '管制塔' in n or 'Control Tower' in n:
         return 'tower'
     if '消防' in n or cl == 'fire_station':
         return 'fire'
-    if re.search('格納庫|ハンガー|整備|[Hh]angar', n) or cl == 'hangar':
+    if re.search('格納庫|ハンガー|整備|機体工場|[Hh]angar', n) or cl == 'hangar':
         return 'hangar'
     if re.search('貨物|[Cc]argo|物流|倉庫|上屋', n):
         return 'cargo'
-    if cl == 'hotel' or 'ホテル' in n or 'イン' in n and area > 800:
-        return 'hotel'
     if cl == 'roof':
         return 'canopy'
     if cl in ('industrial', 'warehouse'):
@@ -152,6 +195,9 @@ def run(AP):
                 s['ref'] = str(n)
         d['stands'] = stands
         pads = shapely.unary_union([shapely.LineString([np.array(s['p']) - np.array([math.sin(math.radians(s['h'])), -math.cos(math.radians(s['h']))]) * v for v in (-3, 62)]).buffer(24, cap_style='flat') for s in stands])
+        # the map often holds the same building twice, or a room inside a larger one
+        big_first = sorted(out, key=lambda o: -o[0].area)
+        out = [o for i, o in enumerate(big_first) if o[1] == 'tower' or not any(q[0].intersection(o[0]).area > 0.5 * o[0].area for q in big_first[:i] if q[1] != 'canopy')]
         tower, keep = None, []
         for g, kd, name, h in out:
             if kd == 'tower':
@@ -161,33 +207,49 @@ def run(AP):
                 continue
             if kd != 'term' and any(t[0] is not g and t[0].contains(g.centroid) for t in terms):
                 continue
-            q = np.array(shapely.simplify(g, 0.5).exterior.coords)[:-1] - c
-            e = dict(k=kd, p=[round(float(v), 1) for v in q.ravel()])
+            e = dict(k=kd)
             if h:
                 e['h'] = round(float(h), 1)
-            if kd == 'term':
-                e['s'] = 'jp'
-                if g.area > 20000:
-                    e['n2'] = AP[k][5]
-            keep.append(e)
+            if kd != 'term':
+                keep.append(e | dict(p=ring(g, c)))
+                continue
+            style = next((q for a, n, q in STYLE if a == k and n in name), 'aa1')
+            halls, piers = wings(g)
+            for i, q in enumerate(sorted(halls, key=lambda q: -q.area)):
+                keep.append(dict(k='term', s=style if q.area > 9000 else style + 's', p=ring(q, c)) | (dict(n2=AP[k][5]) if i == 0 and q.area > 9000 else {}))
+            keep += [dict(k='term', s=style + 'p', p=ring(q, c)) for q in piers]
         d['b'] = keep
         d['tanks'] = []
-        d['tower'] = dict(k='round', h=AP[k][4] - 9, **({'p': tower} if tower else {}))
-        d['terminals'] = [R(g.exterior.coords) for g, kd, _, _ in out if kd == 'term']
+        d['tower'] = dict(k=k.lower(), h=AP[k][4] - 9, **({'p': tower} if tower else {}))
+        d['terminals'] = [R(q.exterior.coords) for g, kd, _, _ in out if kd == 'term' for w in wings(g) for q in w]
         t = pq.read_table(f'road-{k}.pq').to_pandas()
         t = t[(t.subtype == 'rail') | t['class'].isin(list(WIDTH))]
         roads = []
         for r in t.itertuples():
-            g = shapely.simplify(shapely.transform(shapely.from_wkb(r.geometry), lambda p: np.column_stack(xz(p[:, 0], p[:, 1]))), 1.2)
-            p = np.array(g.coords)
-            if np.abs(p[0] - c).max() > 5500 or g.intersects(run_):
-                continue
-            q = np.round((p - c) * 2).astype(int)
-            roads.append([-1 if r.subtype == 'rail' else WIDTH[t.at[r.Index, "class"]]] + np.vstack([q[:1], np.diff(q, axis=0)]).ravel().tolist())
+            g = shapely.transform(shapely.from_wkb(r.geometry), lambda p: np.column_stack(xz(p[:, 0], p[:, 1])))
+            kd = t.at[r.Index, 'class']
+            w = -1 if r.subtype == 'rail' else ONEWAY.get(kd, WIDTH[kd]) if oneway(r) else WIDTH[kd]
+            if w > 6 and r.subclass == 'link':
+                w = 6
+            if r.subclass == 'parking_aisle':
+                w = 5
+            for a, b in open_air(r):
+                q = shapely.simplify(shapely.ops.substring(g, a, b, normalized=True), 0.8)
+                if q.geom_type != 'LineString' or q.length < 3:
+                    continue
+                p = np.array(q.coords)
+                if np.abs(p[0] - c).max() > 5500 or q.intersects(run_):
+                    continue
+                v = np.round((p - c) * 2).astype(int)
+                roads.append([w] + np.vstack([v[:1], np.diff(v, axis=0)]).ravel().tolist())
         d['roads'] = roads
         json.dump(d, open(f'packs/{k}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
         print(k, 'stands', len(stands), 'at a terminal', sum(s['jet'] for s in stands), 'gates without', len(gates) - len(used), 'roads', len(roads), 'buildings', collections.Counter(e['k'] for e in keep), 'tower', tower)
         print('  ', [(round(g.area), n) for g, kd, n, _ in out if kd == 'term'])
+
+
+def ring(g, c):
+    return [round(float(v), 1) for v in (np.array(shapely.simplify(g, 0.5).exterior.coords)[:-1] - c).ravel()]
 
 
 def R(p):

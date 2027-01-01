@@ -40,7 +40,7 @@ if __name__ == '__main__':
         for k in airports.AP:
             lon, lat = airports.place(k)
             box = f'{lon - .09},{lat - .075},{lon + .09},{lat + .075}'
-            for theme, typ, out, cols in (('base', 'infrastructure', 'inf', 'geometry,subtype,class,source_tags'), ('transportation', 'segment', 'road', 'geometry,class,subtype')):
+            for theme, typ, out, cols in (('base', 'infrastructure', 'inf', 'geometry,subtype,class,source_tags'), ('transportation', 'segment', 'road', 'geometry,class,subtype,subclass,road_flags,rail_flags,level_rules,access_restrictions')):
                 subprocess.run([sys.executable, OV, theme, typ, f'{out}-{k}.pq', box, cols], check=True)
     else:  # buildings of one block: bX-Y
         from tiles import BLOCK

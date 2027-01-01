@@ -655,7 +655,9 @@ export class Traffic {
       }
     const rnd = random(hashText(this.d.icao) + 77),
       free = this.d.stands.filter((s: Sim) => s !== keep),
-      most = Math.round((this.sim.small ? 4 : 11) * this.level),
+      most = Math.round(
+        (this.sim.small ? 4 : 11 * clamp(this.d.stands.length / 46, 1, 1.6)) * this.level,
+      ) /* more at airports larger than Taoyuan */,
       start = this.sim.small ? 1 : 2;
     free.sort(() => rnd() - 0.5);
     if (keep) free.sort((a, b) => hyp(a.p[0] - keep.p[0], a.p[1] - keep.p[1]) - hyp(b.p[0] - keep.p[0], b.p[1] - keep.p[1]));
