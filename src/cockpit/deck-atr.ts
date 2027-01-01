@@ -253,7 +253,7 @@ const pfd = (g: CanvasRenderingContext2D, sim: Sim, w: number, h: number) => {
   const n = plan?.next,
     d = n ? Math.hypot(n.x - f.p[0], n.z - f.p[2]) / 1852 : 0;
   R('SRC', ap.ils ? 'ILS1' : 'FMS1', 24, C.magenta);
-  R('TO', n?.name ?? '----', 48, C.magenta);
+  R('TO', n?.code ?? n?.name ?? '----', 48, C.magenta);
   R('DIST', n ? d.toFixed(1) : '--', 72, C.magenta);
   R('VHF1', sim.atc?.freq ?? '118.100', 96);
   R('XPDR', sim.squawk ?? '2000', 120);

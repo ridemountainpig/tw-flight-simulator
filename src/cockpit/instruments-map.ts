@@ -51,7 +51,7 @@ export function photoMap(
   return { k, end: () => g.restore() };
 }
 /** A word on the map, in screen pixels: its anchor, and the places around it where it may stand, best first. */
-interface Tag {
+export interface Tag {
   x: number;
   y: number;
   t: string;
@@ -60,19 +60,19 @@ interface Tag {
   at: [number, number][];
 }
 type Box = [number, number, number, number];
-const NAMES = `${SANS}, sans-serif`,
-  round = (d: number): [number, number][] => [
-    [0, d],
-    [0, -d],
-    [d, 0],
-    [-d, 0],
-    [d, -d],
-    [d, d],
-    [-d, -d],
-    [-d, d],
-  ];
+const NAMES = `${SANS}, sans-serif`;
+export const round = (d: number): [number, number][] => [
+  [0, d],
+  [0, -d],
+  [d, 0],
+  [-d, 0],
+  [d, -d],
+  [d, d],
+  [-d, -d],
+  [-d, d],
+];
 /** Writes the tags in order of importance. One that finds no free place is left out, and shows once the map is zoomed in. */
-function tagsOut(g: CanvasRenderingContext2D, w: number, h: number, tags: Tag[], used: Box[]) {
+export function tagsOut(g: CanvasRenderingContext2D, w: number, h: number, tags: Tag[], used: Box[]) {
   g.save();
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -201,7 +201,7 @@ export function chart(
       flat(p.x, p.z, () => {
         g.fillStyle = i === plan.i ? '#fff' : C.magenta;
         g.beginPath();
-        g.arc(0, 0, 4, 0, 7);
+        g.arc(0, 0, p.auto ? 2.5 : 4, 0, 7);
         g.fill();
       }),
     );
