@@ -617,6 +617,7 @@ export class Sim {
     this.airport?.dispose();
     this.airport = new Airport(d, this.terrain, small);
     this.terrain.keepOut = (x, z) => this.airport?.mine(x, z);
+    this.terrain.headroom = (x, z, y) => this.airport?.headroom(x, z, y) ?? Infinity;
     this.terrain.clearTrees();
     this.terrain.resettle(...(d.c as [any, any, any]));
     this.paint.set(this.airport);
