@@ -289,6 +289,20 @@ export interface FlightOptions {
   /** Waypoints chosen by the player. */ via?: { x: number; z: number; n?: number }[];
   /** Set while the flight goes on from where this aircraft was left. */
   kept?: string;
+  /** From a shared link: the season of that flight, in place of the one in the settings. */
+  season?: number;
+  /** From a shared link, for start 'spot': the exact place. Height above the sea in metres, speed through the air in m/s. */
+  spot?: {
+    air: boolean;
+    x: number;
+    z: number;
+    alt: number;
+    heading: number;
+    speed: number;
+    flaps: number;
+    gear: boolean;
+    view: string;
+  };
 }
 /** `i` is an index into WEATHER; wind in knots, from in degrees. */
 export interface Weather {

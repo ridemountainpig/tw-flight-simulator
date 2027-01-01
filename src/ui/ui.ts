@@ -17,6 +17,7 @@ import { crashText } from './advice';
 import { airlineOf } from '../world/airlines';
 import { index, viewKey } from './names';
 import { readMarks } from '../flight/waypoints';
+import { placeName, shareLink } from '../play/share';
 import type { AircraftType, FlightOptions, Vec } from '../core/domain';
 import type { Sim } from '../main';
 import type { Mission } from '../play/events';
@@ -988,7 +989,7 @@ export class UI {
       k = s.state(),
       el = $('soundOn'),
       t = $('soundState');
-    const held = this.sim.mode === 'fly' && k !== 'on' && k !== 'off';
+    const held = this.sim.mode === 'fly' && !$('sheet').classList.contains('guest') && k !== 'on' && k !== 'off';
     this.held = held ? (this.held ?? 0) + 1 : 0;
     el.hidden = this.held < 4;
     if (t)
@@ -1069,6 +1070,8 @@ export class UI {
     $('sheet').classList.add('keys');
   }
   escape() {
+    if ($('sheet').classList.contains('guest')) return this.on('visit');
+    if (this.sheetOpen && $('shareUrl')) return this.on('shareEnd');
     if (this.sheetOpen) return this.closeSheet();
     if (this.photoOpen) return this.photoEnd();
     if (this.replaying) return this.filmEnd();
@@ -1088,6 +1091,7 @@ export class UI {
   closeSheet() {
     const e = $('sheet');
     e.hidden = true;
+    e.classList.remove('guest');
     if (e.classList.contains('keys')) {
       e.classList.remove('keys');
       if (this.held_) {
@@ -1101,8 +1105,60 @@ export class UI {
     this.sim.pause(true);
     $('note').classList.remove('on');
     this.sheet(
-      tr`<h2>暫停</h2><div class="row">${btn(tr('繼續飛行'), 'resume', '', 'class="main"')}${btn(tr('重新開始'), 'again')}${this.sim.replay.f.length > 50 ? btn(tr('看重播'), 'film') : ''}${btn(tr('回主選單'), 'home')}</div><div style="margin-top:18px">${this.help()}</div>`,
+      tr`<h2>暫停</h2><div class="row">${btn(tr('繼續飛行'), 'resume', '', 'class="main"')}${btn(tr('重新開始'), 'again')}${this.sim.replay.f.length > 50 ? btn(tr('看重播'), 'film') : ''}${btn(tr('分享'), 'share')}${btn(tr('回主選單'), 'home')}</div><div style="margin-top:18px">${this.help()}</div>`,
     );
+  }
+  /** What a shared flight is: aircraft, place, height, time and weather. */
+  scene() {
+    const s = this.sim,
+      f = s.f,
+      name = placeName(f.p[0], f.p[2], f.onGround);
+    return [
+      f.type.name,
+      name,
+      f.onGround ? '' : tr`高度 ${num(Math.round(f.altitude / FT / 100) * 100)} 呎`,
+      hm(s.minuteOfDay / 60),
+      WEATHER[s.weather.i][0],
+    ]
+      .filter(Boolean)
+      .join(COMMA);
+  }
+  /** The link to this moment of the flight, from the pause menu and from photo mode. */
+  share() {
+    const s = this.sim,
+      f = s.f,
+      url = shareLink(s, this.photoOpen ? this.was : s.cams.view),
+      place = placeName(f.p[0], f.p[2], f.onGround),
+      text = place
+        ? tr`我在${place}開 ${f.type.name}，點連結就從同一個地方開始飛`
+        : tr`我正在開 ${f.type.name}，點連結就從同一個地方開始飛`,
+      post = `https://x.com/intent/post?${new URLSearchParams({ text, url })}`;
+    this.sheet(
+      tr`<h2>分享這個地方</h2><p>打開連結的人會從同一個地方開始飛，飛機、時間和天氣都一樣。</p><p><small>${this.scene()}</small></p><input id="shareUrl" type="text" readonly aria-label="分享連結" value="${esc(url)}"><div class="row">${btn(tr('複製連結'), 'shareCopy', '', 'class="main"')}${navigator.share ? btn(tr('傳給朋友'), 'shareSend') : ''}<a class="button" href="${esc(post)}" target="_blank" rel="noopener">${tr('發到 X')}</a>${btn(tr('返回'), 'shareEnd')}</div>`,
+    );
+    this.shared = { url, text };
+  }
+  shared = { url: '', text: '' };
+  async copyLink(b: HTMLElement) {
+    const i = $('shareUrl');
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(this.shared.url);
+      ok = true;
+    } catch {
+      // Not allowed here: the older way needs the text to be selected, and leaves it so for copying by hand.
+      i.focus();
+      i.select();
+      ok = document.execCommand('copy');
+    }
+    b.textContent = ok ? tr('已複製') : tr('請手動複製');
+  }
+  /** Someone arrives through a shared link: what it is, before time starts to run. */
+  welcome(o: FlightOptions) {
+    this.sheet(
+      tr`<h2>朋友分享的飛行</h2><p>${this.scene()}</p>${o.spot.air ? tr('<p><small>開始後飛機會自己保持高度和方向，動一下操縱桿就由你來飛。</small></p>') : ''}<div class="row">${btn(tr('從這裡開始飛'), 'visit', '', 'class="main"')}${btn(tr('回主選單'), 'home')}</div>`,
+    );
+    $('sheet').classList.add('guest');
   }
   objective() {
     const s = this.sim,
@@ -1262,7 +1318,7 @@ export class UI {
     }
     if (k === 'weather') {
       const w = s.weather;
-      h = tr`<div class="row">${SKIES.map((i) => btn(WEATHER[i][0], 'wx', i as any, press(i === w.i))).join('')}${btn(tr('天氣自己變化'), 'wxAuto', '', press(!!w.auto))}</div>${range('wxHour', tr('時間'), s.minuteOfDay / 60, 0, 23.9, 0.1, hm(s.minuteOfDay / 60))}${range('wxWind', tr('風速'), w.wind, 0, 40, 1, tr`${w.wind} 節`)}${range('wxFrom', tr('風向'), w.from, 0, 359, 1, `${String(Math.round(w.from)).padStart(3, '0')}°`)}${range('wxGust', tr('陣風'), w.gust, 0, 20, 1, tr`+${w.gust} 節`)}<div class="field"><span>季節</span><div class="row">${[tr('春'), tr('夏'), tr('秋'), tr('冬')].map((n, i) => btn(n, 'season', i as any, press(s.set.season === i))).join('')}</div></div><p style="margin-top:10px"><small>秋冬中海拔的樹會變色，冬天高山會積雪。換天氣時雲會先聚集，接著才下雨，大約要四十秒；雨停後地面會慢慢乾。打開「天氣自己變化」，每隔幾分鐘會自己轉變。目前氣溫 ${Math.round(f.temp - 273)}°C。</small></p>`;
+      h = tr`<div class="row">${SKIES.map((i) => btn(WEATHER[i][0], 'wx', i as any, press(i === w.i))).join('')}${btn(tr('天氣自己變化'), 'wxAuto', '', press(!!w.auto))}</div>${range('wxHour', tr('時間'), s.minuteOfDay / 60, 0, 23.9, 0.1, hm(s.minuteOfDay / 60))}${range('wxWind', tr('風速'), w.wind, 0, 40, 1, tr`${w.wind} 節`)}${range('wxFrom', tr('風向'), w.from, 0, 359, 1, `${String(Math.round(w.from)).padStart(3, '0')}°`)}${range('wxGust', tr('陣風'), w.gust, 0, 20, 1, tr`+${w.gust} 節`)}<div class="field"><span>季節</span><div class="row">${[tr('春'), tr('夏'), tr('秋'), tr('冬')].map((n, i) => btn(n, 'season', i as any, press(s.season === i))).join('')}</div></div><p style="margin-top:10px"><small>秋冬中海拔的樹會變色，冬天高山會積雪。換天氣時雲會先聚集，接著才下雨，大約要四十秒；雨停後地面會慢慢乾。打開「天氣自己變化」，每隔幾分鐘會自己轉變。目前氣溫 ${Math.round(f.temp - 273)}°C。</small></p>`;
     }
     if (k === 'fuel') {
       const m = f.mass;
@@ -1727,6 +1783,17 @@ export class UI {
       s.pause(false);
       return;
     }
+    if (a === 'share') return this.share();
+    if (a === 'shareCopy') return void this.copyLink(b);
+    if (a === 'shareSend') return void navigator.share({ title: 'TW Flight Simulator', ...this.shared }).catch(() => {}); // closed without sending
+    if (a === 'shareEnd') return this.photoOpen ? this.closeSheet() : this.quit();
+    if (a === 'visit') {
+      this.closeSheet();
+      s.sound.start();
+      s.sound.unlock();
+      s.pause(false);
+      return;
+    }
     if (a === 'again') {
       this.closeSheet();
       return s.begin(this.last as any);
@@ -1766,6 +1833,7 @@ export class UI {
     }
     if (a === 'season') {
       s.set.season = +v;
+      if (s.opt) delete s.opt.season;
       s.store();
     }
     if (a === 'quality') {

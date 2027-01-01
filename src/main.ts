@@ -25,6 +25,7 @@ import { Cameras, quick } from './render/cameras';
 import { Keeper } from './play/hangar';
 import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } from './play/play';
 import { PLACES, taipei101, sky85 } from './core/places';
+import { forgetLink, sharedFlight } from './play/share';
 import { Mission } from './play/events';
 import { UI } from './ui/ui';
 import { Hud } from './ui/hud';
@@ -292,6 +293,24 @@ export class Sim {
     if (this.eased) this.note(tr('上次飛行中斷了，已改用省電畫質。可以在設定裡改回來。'), true, 8000);
     this.last = performance.now();
     if (!this.hold) requestAnimationFrame((t) => this.frame(t));
+    const shared = sharedFlight(location.search);
+    if (shared) await this.visit(shared);
+  }
+  /** Opens a flight from a shared link. It waits until the visitor has seen what it is and presses start. */
+  async visit(o: FlightOptions) {
+    this.ui.last = o;
+    $('veil').hidden = true; // no menu comes first, so nothing else takes the cover away
+    await this.begin(o);
+    forgetLink();
+    if (this.mode !== 'fly') return;
+    this.paused = true;
+    this.cams.set(o.spot.view);
+    this.ui.fly();
+    this.ui.welcome(o);
+  }
+  /** The season of this flight. */
+  get season() {
+    return this.opt?.season ?? this.set.season;
   }
   /** A phone that runs out of memory closes the page without a word. A mark kept while flying tells the next start, which then takes the light picture quality. */
   guard() {
@@ -489,9 +508,9 @@ export class Sim {
     } // the wind follows the front
     this.world.slick = u.uWet.value * (0.5 + Math.min(1, this.rain) * 0.5);
     const d = this.minuteOfDay / 60;
-    this.world.warm = [7, 13, 9, 2][this.set.season] + 3.5 * Math.cos(((d - 14) / 12) * Math.PI) - Math.min(1, this.rain) * 2;
-    const date = Date.UTC(new Date(this.day0).getFullYear(), [3, 6, 9, 0][this.set.season], 15) + (d - 8) * 36e5;
-    u.uSnow.value.set([3650, 9e3, 9e3, 3200][this.set.season], [0.15, 0, 0.75, 0.55][this.set.season]);
+    this.world.warm = [7, 13, 9, 2][this.season] + 3.5 * Math.cos(((d - 14) / 12) * Math.PI) - Math.min(1, this.rain) * 2;
+    const date = Date.UTC(new Date(this.day0).getFullYear(), [3, 6, 9, 0][this.season], 15) + (d - 8) * 36e5;
+    u.uSnow.value.set([3650, 9e3, 9e3, 3200][this.season], [0.15, 0, 0.75, 0.55][this.season]);
     u.uSun.value.set(...sunFor(date, 121, 23.8));
     u.uNight.value = smooth(0.04, -0.12, u.uSun.value.y);
   }
@@ -845,13 +864,13 @@ export class Sim {
       if (o.challenge) this.weather.from = wrap(d.ends[o.challenge.end].h / DEG + (o.challenge.from ?? 0));
       this.dep = d.ends.find((e) => e.name === o.runway) ?? this.active(d);
       this.arr = this.dest ? (this.dest.ends.find((e) => e.name === o.arrive) ?? this.active(this.dest)) : null;
-      const air = ['final', 'air', 'cruise', 'ils'].includes(o.start);
+      const air = ['final', 'air', 'cruise', 'ils'].includes(o.start) || (o.start === 'spot' && o.spot.air);
       if (air && !this.arr) {
         this.dest = d;
         this.arr = this.dep;
       }
       f.fuel = clamp(o.fuel ?? T.fuelMax * (T.small ? 0.7 : T.wide ? 0.22 : 0.28), 0, T.fuelMax);
-      this.keeper.begin(o.type, o.livery ?? 0, !o.challenge && !o.event && !o.lesson && !o.fail);
+      this.keeper.begin(o.type, o.livery ?? 0, !o.challenge && !o.event && !o.lesson && !o.fail && !o.spot);
       f.payload = Math.min(o.payload ?? T.load ?? (T.maxLand - T.empty) * 0.5, T.maxTake - T.empty - f.fuel);
       this.callsign = o.callsign ?? ownCallsign(T);
       this.stand = this.goalStand = null;
@@ -870,7 +889,8 @@ export class Sim {
         f.controls.armed = !T.small && !T.turbo;
         this.ap.armedThr = !T.small;
         this.ap.sel.hdg = this.dep.h;
-      } else if (o.start === 'air' && o.event) {
+      } else if (o.start === 'spot') await this.toSpot(o.spot);
+      else if (o.start === 'air' && o.event) {
         this.mission = new Mission(this, o.event);
         await this.mission.prepare((r: number, k: number) => this.ui.loading(tr('載入地形'), (r + k) / 4));
         this.ap.sel = { spd: f.ias, hdg: f.heading, alt: f.altitude, vs: 0 };
@@ -976,7 +996,7 @@ export class Sim {
       this.target = null;
       this.advice.reset();
       this.drill.reset();
-      this.hovering = null;
+      this.hovering = o.start === 'spot' && air && !this.ap.on ? { alt: null } : null;
       o.lesson?.begin?.(this);
       this.rate = 1;
       this.paused = false;
@@ -1001,8 +1021,40 @@ export class Sim {
       this.note(e.file ? tr`下載沒有完成（${e.message}），請檢查網路後再試一次` : tr('沒有載入成功，請再試一次'), true, 8000);
     }
   }
+  /** Puts the aircraft where a shared link says. In the air the autopilot holds height and heading, so that nobody has to catch it. */
+  async toSpot(q: FlightOptions['spot']) {
+    const f = this.f,
+      T = f.type,
+      ap = this.ap;
+    await this.terrain.settle(q.x, q.air ? q.alt : 60, q.z, (r: number, k: number) => this.ui.loading(tr('載入地形'), (r + k) / 4));
+    if (!q.air) {
+      f.park(q.x, q.z, q.heading);
+      this.atc.state = 'pushed';
+      return;
+    }
+    const y = Math.max(q.alt, this.terrain.ground(q.x, q.z) + 60) + f.floor,
+      thin = Math.sqrt(Math.pow(Math.max(0.2, 1 - 2.2558e-5 * y), 5.2559)), // indicated speed for each m/s through the air
+      least = T.heli ? 0 : (f.stallSpeed(q.flaps) * 1.25) / thin,
+      hover = T.heli && q.speed < 15;
+    f.flap = q.flaps;
+    f.place([q.x, y, q.z], q.heading, hover ? 0 : clamp(q.speed, least, Math.max(least, (T.vmo * KT * (T.heli ? 0.85 : 0.97)) / thin)), 0, {
+      flaps: q.flaps,
+      gear: q.gear,
+      throttle: T.heli ? 0.5 : 0.55,
+    });
+    f.measure();
+    Object.assign(this.sys.lights, { strobe: true, beacon: true });
+    if (T.turbo) this.sys.pwr = 'CLB';
+    ap.sel = { spd: f.ias, hdg: q.heading, alt: f.altitude, vs: 0 };
+    ap.vert = 'ALT';
+    ap.lat = 'HDG';
+    ap.kept = true;
+    if (!hover) ap.on = ap.thr = true;
+    this.atc.state = 'enroute';
+  }
   startHint(o: FlightOptions) {
     const T = this.f.type;
+    if (o.start === 'spot') return;
     if (this.mission || this.lesson || this.challenge) return;
     this.note(
       o.start === 'runway'

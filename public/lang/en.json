@@ -2990,5 +2990,21 @@
 "鳥擊":"Bird strike",
 "鳥擊！飛機撞上鳥群":"Bird strike! The aircraft has hit a flock",
 "起落架放不下來時，鬆開上鎖讓輪子自己落下":"Releases the locks so the wheels fall by themselves if the gear will not come down",
-"點一下靠近，再點頁籤：航程、性能、地勤、載重、故障":"Click to lean in, then click a tab: flight, performance, ground, loading, failures"
+"點一下靠近，再點頁籤：航程、性能、地勤、載重、故障":"Click to lean in, then click a tab: flight, performance, ground, loading, failures",
+"分享":"Share",
+"分享這個地方":"Share this place",
+"打開連結的人會從同一個地方開始飛，飛機、時間和天氣都一樣。":"Whoever opens the link starts flying from the same place, with the same aircraft, time and weather.",
+"分享連結":"Link to share",
+"複製連結":"Copy link",
+"已複製":"Copied",
+"請手動複製":"Please copy it by hand",
+"傳給朋友":"Send to a friend",
+"發到 X":"Post on X",
+"返回":"Back",
+"{0}附近":"near {0}",
+"我在{0}開 {1}，點連結就從同一個地方開始飛":"I am flying the {1} {0}. Open the link to start from the same place",
+"我正在開 {0}，點連結就從同一個地方開始飛":"I am flying the {0}. Open the link to start from the same place",
+"朋友分享的飛行":"A flight shared with you",
+"開始後飛機會自己保持高度和方向，動一下操縱桿就由你來飛。":"The aircraft holds its height and heading at first. Move the controls to fly it yourself.",
+"從這裡開始飛":"Start flying here"
 }

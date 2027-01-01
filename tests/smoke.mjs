@@ -39,6 +39,33 @@ for (const [at, end, lang] of [
   if (now[0] !== lang || now[1] !== address + end) problems.push(`/${at}: opened ${now[1]} in ${now[0]}`);
 }
 
+// A shared link opens the same flight, waits for a press, and the link made from it says the same again. One that makes no sense opens the menu.
+const shared = {
+  fly: 'B787',
+  x: '90300',
+  z: '-124500',
+  hdg: '45',
+  alt: '700',
+  kt: '230',
+  sky: '2',
+  wind: '6',
+  from: '40',
+  hour: '17.1',
+  season: '3',
+};
+await page.goto(`${address}en/?${new URLSearchParams({ map: 'tw', ...shared })}#hold`);
+await page.waitForFunction(() => document.querySelector('#sheet.guest:not([hidden])'), null, { timeout: 90000 });
+await page.evaluate(() => window.sim.ui.share());
+const link = new URL(await page.inputValue('#shareUrl')).searchParams;
+for (const key in shared)
+  if (Math.abs(link.get(key) - shared[key]) > 1 || (key === 'fly' && link.get(key) !== shared[key]))
+    problems.push(`shared link: ${key} was ${shared[key]} and came back as ${link.get(key)}`);
+if (new URL(page.url()).search) problems.push('shared link: still in the address after it was opened');
+await page.goto(`${address}en/?fly=NONE&x=1&z=1&alt=900#hold`);
+await page.waitForFunction(() => window.sim?.ui, null, { timeout: 90000 });
+if (await page.evaluate(() => window.sim.mode !== 'menu' && window.sim.mode !== 'load'))
+  problems.push('a broken shared link started a flight');
+
 const every = fs.readdirSync(path.join(root, 'public/img')).flatMap((name) => /^p_(\w+)_0\.webp$/.exec(name)?.[1] ?? []);
 const types = process.argv.length > 2 ? process.argv.slice(2) : every;
 if (!types.length) problems.push('no aircraft pictures found in public/img/');
