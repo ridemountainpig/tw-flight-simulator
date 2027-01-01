@@ -375,7 +375,7 @@ export class Cameras {
       if (Math.abs(g.tilt - this.tilt) + Math.abs(g.yaw - this.yaw) < 0.2) this.goal = null;
     }
     const jolt = (f.buffet ?? 0) * 0.012 + (f.onGround ? Math.min(1, (f.gs ?? 0) / 70) * 0.0016 : 0) + (s.bump ?? 0),
-      t = s.time * 1;
+      t = s.ui.replaying ? f.time : s.time;
     this.shake.set(Math.sin(t * 41) * jolt, Math.sin(t * 53 + 1) * jolt, 0);
     const Y = this.yaw * DEG,
       X = this.tilt * DEG;
@@ -455,8 +455,8 @@ export class Cameras {
     }
     if (v === 'flyby') {
       if (!this.spot || this.spot.distanceTo(p) > 900 + (f.gs ?? 0) * 3) {
-        const g = Math.atan2(s.f.fwd?.[0] ?? 0, -(s.f.fwd?.[2] ?? -1)),
-          a = (s.f.gs ?? 0) < 8 ? -T.span * 1.1 : 120 + (s.f.gs ?? 0) * 4,
+        const g = Math.atan2(f.fwd?.[0] ?? 0, -(f.fwd?.[2] ?? -1)),
+          a = (f.gs ?? 0) < 8 ? -T.span * 1.1 : 120 + (f.gs ?? 0) * 4,
           side = Math.random() < 0.5 ? 1 : -1;
         this.spot = V(p.x + Math.sin(g) * a + Math.cos(g) * 45 * side, 0, p.z - Math.cos(g) * a + Math.sin(g) * 45 * side);
         this.spot.y = Math.max(s.terrain.ground(this.spot.x, this.spot.z) + 2.5, p.y - 12);
@@ -511,7 +511,7 @@ export class Cameras {
       this.yaw += (a - b) / DEG;
       a = b;
     }
-    const e = clamp((M ? 5 : v === 'show' ? 9 + Math.sin(s.time * 0.05) * 6 : 10) + this.tilt, -8, 85) * DEG,
+    const e = clamp((M ? 5 : v === 'show' ? 9 + Math.sin(t * 0.05) * 6 : 10) + this.tilt, -8, 85) * DEG,
       K =
         M || p.y - s.terrain.ground(p.x, p.z) < 60
           ? this.reach(this.open(p, a, R * Math.cos(e), e), M ? 1 : dt, Math.max(0.3, (T.noseTip * 1.2) / R)) * R

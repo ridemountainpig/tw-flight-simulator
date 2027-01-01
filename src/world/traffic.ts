@@ -445,6 +445,21 @@ export class Plane {
   }
 }
 
+/** One of the other aircraft at a moment: place, heading, pitch, bank, speed, gear, flaps, spoilers, on the ground, nose wheel. */
+export type Seen = number[];
+export const seen = (q: Plane): Seen => [
+  ...q.p,
+  q.heading,
+  q.pitch,
+  q.bank,
+  q.gs,
+  q.f.gear,
+  q.f.flap,
+  q.f.spoil,
+  +q.onGround,
+  q.f.steerAngle ?? 0,
+];
+
 /** The tractor that pushes an aircraft off its stand: it drives in between the stands, takes the nose wheel, pushes, lets go and drives home. */
 export class Tug {
   q: Plane;
@@ -1839,6 +1854,34 @@ export class Traffic {
       }
     }
     this.alert = worst;
+  }
+  /** A replay: everyone where they were at that moment. Their own affairs stand still meanwhile. */
+  rerun(eye: THREE.Vector3, dt: number, t: number) {
+    const put = (q: Plane, s: Seen, parked: boolean) => {
+        q.p = s.slice(0, 3);
+        [q.heading, q.pitch, q.bank, q.gs, q.f.gear, q.f.flap, q.f.spoil] = s.slice(3, 10);
+        q.onGround = s[10] > 0;
+        q.f.steerAngle = s[11];
+        q.parked = parked;
+      },
+      was: [Plane, Seen, boolean][] = [],
+      all = this.list;
+    this.list = all.filter((q: Plane) => {
+      const s = this.sim.replay.seen(q, t);
+      q.tug?.update(eye, 0, false);
+      if (!s) {
+        q.body?.show(false);
+        return false;
+      }
+      was.push([q, seen(q), q.parked]);
+      put(q, s, q.parked && s[0] === q.p[0] && s[2] === q.p[2]);
+      return true;
+    });
+    for (const q of this.list) q.draw(eye, dt, !q.parked);
+    this.sky.draw(eye);
+    for (const q of was) put(...q);
+    this.list = all;
+    this.sail(eye, dt);
   }
 }
 
