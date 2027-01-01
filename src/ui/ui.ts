@@ -14,6 +14,7 @@ import { COURSES, phrase } from '../play/tutor';
 import { crashText } from './advice';
 import { airlineOf } from '../world/airlines';
 import { index, viewKey } from './names';
+import { readMarks } from '../flight/waypoints';
 import type { AircraftType, FlightOptions, Vec } from '../core/domain';
 import type { Sim } from '../main';
 import type { Mission } from '../play/events';
@@ -248,6 +249,7 @@ const ICON = {
   sound: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z"/><path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
   full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
   sky: svg('<path d="M12.5 5.2A3.6 3.6 0 0 0 6 7.6M7 18.5h9.5a3.7 3.7 0 0 0 .5-7.4 5.2 5.2 0 0 0-9.9.9A3.3 3.3 0 0 0 7 18.5Z"/>'),
+  way: svg(PAGE.nav[1]),
   dials: svg('<path d="M4 8h9M19 8h1M4 16h2M12 16h8"/><circle cx="16" cy="8" r="2.6"/><circle cx="9" cy="16" r="2.6"/>'),
 };
 /** Paint of each aircraft's first livery, for the colour buttons. */
@@ -373,6 +375,7 @@ export class UI {
       traffic: true,
       ...save.get('last', {}),
     };
+    this.o.via = readMarks(this.o.via);
     if (!save.get('dusk')) {
       save.set('dusk', true);
       this.o.hour = 17;
@@ -620,7 +623,7 @@ export class UI {
     const port = (k: string, name: string, code: string, list: Choice[], v: string) =>
         `<label class="cell ${k}"><small>${name}<span class="n">${code}</span></small>${pick({ k, note: false, label: name }, list, v)}</label>`,
       ports = AIRPORTS.map((a) => [a.icao, a.short, a.iata] as Choice);
-    H.innerHTML = tr`<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
+    H.innerHTML = tr`${arrive ? '' : `<button class="plan" data-ui="plan">${ICON.way}<span>${o.via?.length ? tr`${o.via.length} 個航點` : tr('規劃航點')}</span></button>`}<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
       <div class="paint" role="group" aria-label="塗裝">${LIVERIES[T.id].map((l, i) => `<button data-ui="livery" data-v="${i}" ${press(i === o.livery)} aria-label="${l[0]}" title="${l[0]}"><i style="background:${dye(T, i)}"></i></button>`).join('')}</div></div>
       ${port('from', arrive ? tr('降落機場') : tr('起飛機場'), A.iata, ports, o.from)}${arrive ? '' : `<button class="swap" data-ui="swap" data-v="" aria-label="${tr('對調起飛與目的地')}" title="${tr('對調')}" ${B ? '' : 'disabled'}>${ICON.swap}</button>${port('to', tr('目的地'), B?.iata ?? '', [['', tr('本場飛行')], ...ports.filter((q) => q[0] !== o.from)], o.to ?? '')}`}
       <div class="modes" role="group" aria-label="從哪裡開始">${MODES.map((q) => `<button data-ui="from" data-v="${q[0]}" ${press(q[0] === o.start)}>${q[1]}</button>`).join('')}</div>
@@ -654,9 +657,13 @@ export class UI {
         return a && [a.x - x, a.z - z];
       },
       a = at(o.from),
-      b = o.start === 'final' || o.start === 'ils' ? null : at(o.to);
+      arrive = o.start === 'final' || o.start === 'ils',
+      b = arrive ? null : at(o.to),
+      via = arrive ? [] : (o.via ?? []).map((p) => [p.x - x, p.z - z]);
     let line = '';
-    if (b) {
+    if (via.length)
+      line = `<svg class="way" viewBox="${-rx} ${-rz} ${rx * 2} ${rz * 2}" preserveAspectRatio="none" aria-hidden="true"><path d="M${[a, ...via, b ?? a].join('L')}"/>${via.map((p) => `<path class="stop" d="M${p}h1"/>`).join('')}</svg>`;
+    else if (b) {
       const c = [(a[0] + b[0]) / 2 - (b[1] - a[1]) * 0.14, (a[1] + b[1]) / 2 + (b[0] - a[0]) * 0.14],
         n = [0, 1].map((i) => (a[i] + 2 * c[i] + b[i]) / 4);
       line = `<svg class="way" viewBox="${-rx} ${-rz} ${rx * 2} ${rz * 2}" preserveAspectRatio="none" aria-hidden="true"><path d="M${a}Q${c} ${b}"/></svg><span class="along" style="left:${50 + (n[0] / rx) * 50}%;top:${50 + (n[1] / rz) * 50}%;transform:translate(-50%,-50%) rotate(${Math.atan2(b[1] - a[1], b[0] - a[0]) / DEG + 90}deg)"><svg viewBox="-16 -16 32 34"><path d="M0-14 2.2-9V-3L14 5V8L2.2 4.5 1.6 11 5.500 14V16L0 14.6-5.500 16V14L-1.6 11-2.2 4.500-14 8V5L-2.2-3V-9Z"/></svg></span>`;
@@ -742,6 +749,7 @@ export class UI {
       <div class="ends">${sel('from', arrive ? tr('降落機場') : tr('起飛機場'), ports, o.from)}<button class="swap" data-ui="swap" aria-label="對調起飛與目的地" title="對調" ${o.to ? '' : 'disabled'}>${ICON.swap}</button>${sel('to', tr('目的地'), [['', tr('本場飛行')], ...ports.filter((p) => p[0] !== o.from)], o.to)}</div>
       <div class="sea"><canvas id="map"></canvas>${this.route(0, 2000, 163000, 163000)}</div>
       <div class="two">${o.start === 'stand' ? sel('stand', tr('停機位'), [['', tr('自動')], ...(d?.stands ?? []).map((s) => [s.ref, s.ref])], o.stand) : ''}${sel('runway', arrive ? tr('降落跑道') : tr('起飛跑道'), ends(d), o.runway)}${o.to && !arrive ? sel('arrive', tr('降落跑道'), ends(e), o.arrive) : ''}</div>
+      ${arrive ? '' : tr`<div class="field"><span>航點</span><div class="row">${btn(o.via?.length ? tr`規劃航點（${o.via.length}）` : tr('規劃航點'), 'plan')}</div></div>`}
       ${o.start === 'stand' ? tr`<div class="field"><span>飛機狀態</span><div class="row">${btn(T.small || T.remote ? tr('已經發動') : tr('準備好後推'), 'state', 'ready', press(o.state !== 'cold'))}${btn(tr('冷艙，從頭啟動'), 'state', 'cold', press(o.state === 'cold'))}</div></div>` : ''}
       <h3 id="skyAt">天氣</h3><div class="row">${SKIES.map((i) => btn(WEATHER[i][0], 'sky', i as any, press(i === o.weather))).join('')}</div>
       <div class="two">${range('hour', tr('當地時間'), o.hour, 0, 23.75, 0.25, hm(o.hour))}${range('wind', tr('風速'), o.wind, 0, 40, 1, tr`${o.wind} 節`)}${range('from_', tr('風向'), o.from_, 0, 350, 10, `${String(o.from_).padStart(3, '0')}°`)}${range('gust', tr('陣風'), o.gust, 0, 20, 1, tr`+${o.gust} 節`)}</div>
@@ -1212,7 +1220,8 @@ export class UI {
     }
     if (k === 'nav') {
       const p = s.plan;
-      if (!p) h = tr('<p>這趟是本場飛行，沒有航路。回主選單選擇目的地就會產生飛行計畫。</p>');
+      const edit = s.fixedRoute ? '' : `<div class="row" style="margin-top:12px">${btn(tr('編輯航點'), 'plan')}</div>`;
+      if (!p) h = tr('<p>這趟是本場飛行，還沒有航路。加上航點就會產生航路，飛完回到出發的機場。</p>') + edit;
       else {
         let d = 0;
         h = tr`<p>${p.from?.short ?? ''} ${p.from ? codes(p.from.icao) : ''} 到 ${p.to.short} ${codes(p.to.icao)}　${p.arr.name} 跑道<br><small>巡航 ${num(p.cruise / FT)} 呎，剩 ${(p.left(f) / NM).toFixed(0)} 浬，${this.eta(p.left(f))}</small></p><table><tr><th>航點</th><th>距離</th><th>高度</th><th></th></tr>${p.points
@@ -1222,7 +1231,7 @@ export class UI {
           })
           .join(
             '',
-          )}</table><div class="row" style="margin-top:12px">${btn(tr('沿航路飛'), 'cmd', 'navMode', press(s.ap.lat === 'NAV' && s.ap.on))}${btn(tr('巡航高度 +1,000'), 'cruise', 1 as any)}${btn('−1,000', 'cruise', -1 as any)}</div>`;
+          )}</table><div class="row" style="margin-top:12px">${btn(tr('沿航路飛'), 'cmd', 'navMode', press(s.ap.lat === 'NAV' && s.ap.on))}${btn(tr('巡航高度 +1,000'), 'cruise', 1 as any)}${btn('−1,000', 'cruise', -1 as any)}</div>${edit}`;
       }
     }
     if (k === 'map') {
@@ -1464,14 +1473,22 @@ export class UI {
       document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
       return;
     }
-    if (a === 'start')
-      return this.begin({
-        ...o,
-        to: ['final', 'ils'].includes(o.start) ? null /* the airport shown is where it lands */ : o.to || null,
-        state: o.start === 'stand' ? o.state : 'ready',
-      });
+    if (a === 'plan') return s.mode === 'fly' ? s.planner.fly() : s.planner.menu();
+    if (a === 'start') {
+      const arrive = ['final', 'ils'].includes(o.start),
+        go = () =>
+          this.begin({
+            ...o,
+            to: arrive ? null /* the airport shown is where it lands */ : o.to || null,
+            state: o.start === 'stand' ? o.state : 'ready',
+          });
+      return !arrive && o.via?.length ? s.planner.menu(go) : go();
+    }
     if (a === 'swap') {
-      if (o.to) [o.from, o.to] = [o.to, o.from];
+      if (o.to) {
+        [o.from, o.to] = [o.to, o.from];
+        o.via = [...(o.via ?? [])].reverse();
+      }
     }
     if (a === 'pin') {
       if (v === o.from || v === o.to) return;

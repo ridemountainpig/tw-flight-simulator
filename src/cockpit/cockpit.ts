@@ -6,6 +6,8 @@ import * as I from './instruments';
 import * as instrumentsMap from './instruments-map';
 import * as instrumentsSystems from './instruments-systems';
 import { filled, GRID, Sunbeam, round, pipe, rim, screw, post, seat, glazing, fittings, tablet } from './cabin';
+import { profile } from './instruments-airbus';
+import type { Foot } from './instruments-airbus';
 import { STYLE, tone } from './deck';
 import { a320 } from './deck-a320';
 import { WINDOWS, DEPTH, ceiling, corner, frames, inward } from './windows';
@@ -1384,15 +1386,16 @@ export class Cockpit {
       { tip: '起落架手柄（G）', act: () => sim.do('gear'), id: 'gear', r: 0.04 },
     );
   }
-  duo(a, b) {
+  /** Two square pictures side by side. A display taller than that can show a foot under each. */
+  duo(a, b, under?: [Foot, Foot]) {
     return (g, s, w: number, h: number) => {
       g.fillStyle = I.C.back;
       g.fillRect(0, 0, w, h);
       const k = w / 1024,
-        y = (h - 512 * k) / 2;
-      for (const [f, x] of [
-        [a, 0],
-        [b, w / 2],
+        y = under ? 0 : (h - 512 * k) / 2;
+      for (const [f, x, foot] of [
+        [a, 0, under?.[0]],
+        [b, w / 2, under?.[1]],
       ]) {
         g.save();
         g.beginPath();
@@ -1401,6 +1404,10 @@ export class Cockpit {
         g.translate(x, y);
         g.scale(k, k);
         f(g, s);
+        if (foot) {
+          g.translate(0, 512);
+          foot(g, s, h / k - 512);
+        }
         g.restore();
       }
       g.fillStyle = '#30383d';
@@ -1560,10 +1567,7 @@ export class Cockpit {
           0.16,
           0.2,
           512,
-          this.tall(
-            (g, m) => I.navigation(g, m),
-            (g, m, w, h) => this.vsd(g, m, w, h),
-          ),
+          this.tall((g, m) => I.navigation(g, m), profile),
           { rate: k > 0 ? 3 : 7 },
         );
         S0(
@@ -1588,7 +1592,7 @@ export class Cockpit {
     this.ecam();
     this.overheadAirbus(X, bg);
   }
-  tall(top, extra?) {
+  tall(top, extra?: Foot) {
     return (g: CanvasRenderingContext2D, s: Sim, w: number, h: number) => {
       g.save();
       g.fillStyle = I.C.back;
@@ -1598,10 +1602,10 @@ export class Cockpit {
       top(g, s);
       g.restore();
       if (extra) {
+        const k = w / 512;
         g.translate(0, w);
-        extra(g, s, w, h - w);
-      } else {
-        g.fillStyle = '#04070a';
+        g.scale(k, k);
+        extra(g, s, (h - w) / k);
       }
       g.restore();
     };
@@ -1614,33 +1618,6 @@ export class Cockpit {
     g.scale(1.18, 1.18);
     I.mcdu(g, m, p);
     g.restore();
-  }
-  /** Vertical profile under the map. */
-  vsd(g: CanvasRenderingContext2D, m, w: number, h: number) {
-    const { f, plan } = m,
-      R = m.sys.range * 1852,
-      top = Math.max(1500, f.altitude * 1.5);
-    g.fillStyle = '#04070a';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#7a5a26';
-    g.beginPath();
-    g.moveTo(40, h);
-    for (let i = 0; i <= 40; i++) {
-      const d = (i / 40) * R,
-        q = m.terrain.ground(f.p[0] + Math.sin(f.track) * d, f.p[2] - Math.cos(f.track) * d);
-      g.lineTo(40 + (i / 40) * (w - 48), h - 6 - (q / top) * (h - 14));
-    }
-    g.lineTo(w - 8, h);
-    g.fill();
-    g.strokeStyle = I.C.green;
-    g.lineWidth = 2;
-    const y = h - 6 - (f.altitude / top) * (h - 14);
-    g.beginPath();
-    g.moveTo(40, y);
-    g.lineTo(w - 8, y - ((Math.tan(f.path) * R) / top) * (h - 14));
-    g.stroke();
-    g.fillStyle = I.C.yellow;
-    g.fillRect(34, y - 3, 12, 6);
   }
   /** Trip, weather and fuel page of the side displays. */
   brief(g: CanvasRenderingContext2D, m, w: number, h: number) {

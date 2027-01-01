@@ -93,6 +93,7 @@ export class BigMap {
     document.body.classList.toggle('mapped', on);
     this.sim.sound.click();
     if (on) {
+      $('mapPlan').hidden = !!this.sim.fixedRoute;
       this.x = this.z = null;
       this.pick = null;
       this.r = this.sim.f.onGround ? 2600 : 16000;
@@ -118,6 +119,7 @@ export class BigMap {
     if (m === 'in') this.zoom(0.6);
     if (m === 'out') this.zoom(1.67);
     if (m === 'close') return this.toggle(false);
+    if (m === 'plan') return this.sim.planner.fly();
     if (m === 'full') this.box.classList.toggle('full');
     if (m === 'me') {
       this.x = this.z = null;
@@ -202,6 +204,8 @@ export class BigMap {
         b = (Z - z) * k;
       return [w / 2 + a * Math.cos(up) + b * Math.sin(up), h / 2 - a * Math.sin(up) + b * Math.cos(up)];
     };
+    const plan = $('mapPlan') as HTMLElement,
+      low = plan.hidden ? 0 : plan.offsetHeight + 12; /* the button in the bottom right-hand corner */
     // the key to the diamonds, only while one is in sight, in the right-hand corner that the player's aircraft is not in
     const see = (s.traffic?.list ?? []).some((q) => {
         if (q.parked) return false;
@@ -209,14 +213,19 @@ export class BigMap {
         return a > 0 && b > 0 && a < w && b < h;
       }),
       [mx, my] = put(f.p[0], f.p[2]),
-      ky = mx > w - 110 && my < 50 ? h - 29 : 8;
+      ky = mx > w - 110 && my < 50 ? h - 29 - low : 8;
     chart(g, s, w, h, {
       radius: this.r,
       x,
       z,
       up,
       calls: true,
-      keep: [[8, 6, 44, 52], [6, h - 36, 18 + L, h], ...(see ? [[w - 92, ky - 2, w, ky + 23]] : [])],
+      keep: [
+        ...(low ? [[w - plan.offsetWidth - 14, h - low, w, h]] : []),
+        [8, 6, 44, 52],
+        [6, h - 36, 18 + L, h],
+        ...(see ? [[w - 92, ky - 2, w, ky + 23]] : []),
+      ],
     });
     if (!f.onGround) {
       const V = 60,
@@ -289,6 +298,7 @@ export class BigMap {
         : tr`<b>${s.airport?.short ?? tr('台灣')}</b> 對地 ${Math.round(f.gs / KT)} 節　點機場可看距離`;
     const i = $('mapInfo');
     if (i.html !== line) i.innerHTML = i.html = line;
+    plan.style.bottom = `${this.box.clientHeight - c.offsetTop - c.clientHeight + 8}px`;
     $('mapMe').textContent = this.x !== null ? tr('回到飛機') : this.up ? tr('北方朝上') : tr('機頭朝上');
   }
   update(dt: number) {
