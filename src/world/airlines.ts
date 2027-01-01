@@ -2,6 +2,7 @@
 import { FLIGHTS, LINES } from '../audio/words';
 import type { Vec } from '../core/domain';
 import { tr } from '../core/lang';
+import { REGION } from '../core/region';
 
 export interface Airline {
   id: string;
@@ -26,7 +27,7 @@ const line = (id: string, name: string, tone: Vec, fleet: string, ports: string[
   nums,
 });
 /** via: the side of the island its flights come from; HOME for flights inside Taiwan. */
-export const AIRLINES: Airline[] = [
+const TAIWAN = (): Airline[] => [
   line(
     'CAL',
     tr('中華航空'),
@@ -112,12 +113,57 @@ export const AIRLINES: Airline[] = [
   line('CSN', tr('中國南方航空'), [0.02, 0.4, 0.62], 'A320 A321 B737', ['RCTP', 'RCSS'], 'CN', [3021, 3095, 3097, 8301]),
   line('CXA', tr('廈門航空'), [0.12, 0.4, 0.66], 'B737', ['RCSS', 'RCTP'], 'CN', [881, 883, 887, 893]),
 ];
+const HND = ['RJTT'],
+  NRT = ['RJAA'],
+  KANTO = ['RJTT', 'RJAA'];
+/** Airlines seen over Kanto. Only those with a recorded call sign. via: JP for western Japan, NJ for the north. */
+const JAPAN = (): Airline[] => [
+  line(
+    'JAL',
+    tr('日本航空'),
+    [0.72, 0.04, 0.08],
+    'B737 B787 A350 B777',
+    KANTO,
+    'JP JP NJ US EU SE',
+    [105, 113, 127, 189, 231, 275, 309, 327, 412, 517, 608, 641],
+  ),
+  line(
+    'ANA',
+    tr('全日空'),
+    [0.04, 0.16, 0.5],
+    'A320 A321 B737 B787 B777',
+    KANTO,
+    'JP JP NJ US EU SE',
+    [13, 27, 61, 118, 164, 206, 247, 275, 368, 456, 562, 641, 782],
+  ),
+  line('APJ', tr('樂桃航空'), [0.66, 0.05, 0.48], 'A320 A321', NRT, 'JP NJ', [307, 313, 501, 519, 561, 565]),
+  line('CAL', tr('中華航空'), [0.42, 0.1, 0.36], 'A321 A350 B777', KANTO, 'TW', [100, 101, 104, 105, 106, 107, 220, 221, 222, 223]),
+  line('EVA', tr('長榮航空'), [0.02, 0.34, 0.2], 'A321 B787 B777', KANTO, 'TW', [183, 184, 189, 190, 191, 192, 195, 196, 197, 198]),
+  line('SJX', tr('星宇航空'), [0.42, 0.3, 0.2], 'A321 A350', NRT, 'TW', [800, 801, 802, 803, 804, 805]),
+  line('TTW', tr('台灣虎航'), [0.95, 0.42, 0.05], 'A320 A321', KANTO, 'TW', [200, 201, 202, 203, 216, 217]),
+  line('KAL', tr('大韓航空'), [0.22, 0.58, 0.74], 'B737 A321 B787 B777', KANTO, 'KR', [703, 704, 711, 712, 2101, 2102]),
+  line('AAR', tr('韓亞航空'), [0.52, 0.3, 0.14], 'A321 A350', KANTO, 'KR', [101, 102, 107, 108, 1045, 1085]),
+  line('JJA', tr('濟州航空'), [0.95, 0.36, 0.02], 'B737', NRT, 'KR', [1101, 1102, 1103, 1104]),
+  line('CPA', tr('國泰航空'), [0.0, 0.3, 0.3], 'A321 A350 B777', KANTO, 'HK', [500, 501, 504, 505, 520, 542, 543, 548]),
+  line('SIA', tr('新加坡航空'), [0.05, 0.12, 0.32], 'A350 B787 B777', KANTO, 'SE', [12, 631, 633, 635, 637, 638]),
+  line('TGW', tr('酷航'), [0.95, 0.78, 0.02], 'B787', NRT, 'SE', [808, 809, 898, 899]),
+  line('THA', tr('泰國航空'), [0.32, 0.08, 0.42], 'A350 B787 B777', KANTO, 'SE', [640, 642, 660, 661, 676, 682]),
+  line('HVN', tr('越南航空'), [0.02, 0.28, 0.4], 'A321 A350 B787', KANTO, 'SE', [300, 301, 310, 311, 384, 385]),
+  line('PAL', tr('菲律賓航空'), [0.08, 0.14, 0.45], 'A321', KANTO, 'PH', [421, 422, 423, 424, 431, 432]),
+  line('UAL', tr('聯合航空'), [0.02, 0.18, 0.5], 'B777 B787', KANTO, 'US', [6, 7, 32, 79, 78, 837, 838, 875, 876]),
+  line('DAL', tr('達美航空'), [0.55, 0.04, 0.1], 'A350', HND, 'US', [7, 120, 121, 166, 167, 294, 295]),
+  line('UAE', tr('阿聯酋航空'), [0.75, 0.05, 0.08], 'A380 B777', KANTO, 'EU', [312, 313, 318, 319]),
+  line('CCA', tr('中國國際航空'), [0.7, 0.04, 0.08], 'A321 B737 A350', KANTO, 'CN', [167, 168, 181, 182, 421, 925]),
+  line('CES', tr('中國東方航空'), [0.05, 0.16, 0.42], 'A320 A321 B777', KANTO, 'CN', [271, 521, 523, 539, 575, 576]),
+];
+export const AIRLINES: Airline[] = REGION.id === 'jp' ? JAPAN() : TAIWAN();
 const BY = new Map(AIRLINES.map((a) => [a.id, a])),
   any = <T>(l: T[], rnd = Math.random): T => l[Math.floor(rnd() * l.length)];
 /** The airline of a call sign such as EVA198, or undefined for a registration. */
 export const airlineOf = (callsign: string): Airline | undefined => BY.get(/^[A-Z]{3}(?=\d)/.exec(callsign ?? '')?.[0]);
-/** Taiwan's own airlines are seen most. */
-const share = (a: Airline) => ({ CAL: 7, EVA: 7, SJX: 4, TTW: 3, MDA: 4, UIA: 5, CPA: 2.5 })[a.id] ?? 1;
+/** The airlines of the country itself are seen most. */
+const share = (a: Airline) =>
+  (REGION.id === 'jp' ? { JAL: 14, ANA: 15, APJ: 4 } : { CAL: 7, EVA: 7, SJX: 4, TTW: 3, MDA: 4, UIA: 5, CPA: 2.5 })[a.id] ?? 1;
 const recent: string[] = [];
 export interface Flying {
   callsign: string;
@@ -131,7 +177,7 @@ export function flightFor(type: string, port?: string, via?: string, rnd = Math.
   if (!l.length) l = AIRLINES.filter((a) => a.fleet.includes(type));
   if (!l.length) {
     const n = 10000 + Math.floor(rnd() * 89999);
-    return { callsign: `B${n}` };
+    return { callsign: REGION.id === 'jp' ? `JA${String(n).slice(0, 3)}A` : `B${n}` };
   }
   for (let i = 0; ; i++) {
     let k = rnd() * l.reduce((s, a) => s + share(a), 0);

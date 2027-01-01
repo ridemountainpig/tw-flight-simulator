@@ -629,16 +629,15 @@ export class Traffic {
     return c;
   }
   pick(d, s, rnd) {
-    const wide =
-      d.icao === 'RCTP'
-        ? ['A350', 'B787', 'A320', 'B777', 'A321', 'B737', 'A380', 'A350', 'B777']
-        : d.icao === 'RCKH'
-          ? ['B737', 'A321', 'B787', 'A320']
-          : ['A320', 'B737'];
+    const wide = ['RCTP', 'RJTT', 'RJAA'].includes(d.icao)
+      ? ['A350', 'B787', 'A320', 'B777', 'A321', 'B737', 'A380', 'A350', 'B777']
+      : d.icao === 'RCKH'
+        ? ['B737', 'A321', 'B787', 'A320']
+        : ['A320', 'B737'];
     const k = s.room < 21 ? ['A320', 'A321', 'B737'] : s.room < 33 ? wide.filter((t) => t !== 'A380') : wide;
     if (!s.jet && s.room > 16 && ['RCSS', 'RCTP', 'RCKH'].includes(d.icao) && rnd() < 0.28)
       return ['G650', 'CJ4', 'B350'][Math.floor(rnd() * 3)];
-    if (!s.jet && d.icao !== 'RCTP') {
+    if (!s.jet && !['RCTP', 'RJTT', 'RJAA'].includes(d.icao)) {
       const q = rnd();
       if (q < 0.22) return 'C172';
       if (s.room > 13.5 && q < (d.icao === 'RCKH' ? 0.5 : 0.85)) return 'ATR72';
@@ -656,7 +655,9 @@ export class Traffic {
       }
     const rnd = random(hashText(this.d.icao) + 77),
       free = this.d.stands.filter((s: Sim) => s !== keep),
-      most = Math.round((this.sim.small ? 4 : 11) * this.level),
+      most = Math.round(
+        (this.sim.small ? 4 : 11 * clamp(this.d.stands.length / 46, 1, 1.6)) * this.level,
+      ) /* more at airports larger than Taoyuan */,
       start = this.sim.small ? 1 : 2;
     free.sort(() => rnd() - 0.5);
     if (keep) free.sort((a, b) => hyp(a.p[0] - keep.p[0], a.p[1] - keep.p[1]) - hyp(b.p[0] - keep.p[0], b.p[1] - keep.p[1]));

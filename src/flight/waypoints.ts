@@ -3,6 +3,7 @@ import { PLACES } from '../core/places';
 import { AIRPORTS } from '../world/airport';
 import type { AircraftType } from '../core/domain';
 import { tr } from '../core/lang';
+import { REGION } from '../core/region';
 /** A point of the route chosen by the player. A point that is not at a known place has a number instead of its name. */
 export interface Waypoint {
   x: number;
@@ -14,8 +15,9 @@ export interface Waypoint {
 /** What is kept between visits. The names are left out, because the language can change. */
 export type Mark = { x: number; z: number; n?: number };
 export const MOST = 10;
+const [W, E, N, S] = REGION.inside;
 /** The part of the map with ground under it that a route can use. */
-export const inside = (x: number, z: number) => Math.abs(x) <= 148000 && z >= -148000 && z <= 228000;
+export const inside = (x: number, z: number) => x >= W && x <= E && z >= N && z <= S;
 /** Places with a name, which a tap on the map snaps to. */
 export const SPOTS: { name: string; x: number; z: number }[] = [
   ...AIRPORTS.map((a) => ({ name: a.short, x: a.x, z: a.z })),

@@ -2,18 +2,15 @@
 import { THREE, V, clamp, smooth, material, texture, once, lean, noise, puffs, random, placedBall } from '../core/core';
 import * as S from '../render/shaders';
 import { get, getJson } from '../core/net';
+import { REGION } from '../core/region';
 import type { Prop } from './traffic';
 
 export const HALF = 163840,
   SPAN = 327680,
   sizeOf = (l: number) => SPAN / 2 ** l;
-/** Where there is a map, in metres: the first square with southern Taiwan below it, then the sea and coast around Kinmen, Matsu and Pengjia. Tile numbers start at the corner of the first square, so they go below 0 to the north and west. */
-export const MAPPED = [
-  [-HALF, -HALF, HALF, HALF * 1.5],
-  [-HALF * 2, -HALF, -HALF, 0],
-  [-HALF, -HALF * 2, 0, -HALF],
-  [0, -HALF * 1.5, HALF, -HALF],
-];
+/** The corner that tile numbers count from. */
+const WEST = -HALF - REGION.square[0] * SPAN,
+  NORTH = -HALF - REGION.square[1] * SPAN;
 /** Whether a place has at least this much map around it. */
 export const mapped = (x: number, z: number, pad = 0) =>
   [
@@ -22,7 +19,7 @@ export const mapped = (x: number, z: number, pad = 0) =>
     [-pad, 0],
     [0, pad],
     [0, -pad],
-  ].every(([a, b]) => MAPPED.some((q) => x + a >= q[0] && x + a <= q[2] && z + b >= q[1] && z + b <= q[3]));
+  ].every(([a, b]) => REGION.mapped.some((q) => x + a >= q[0] && x + a <= q[2] && z + b >= q[1] && z + b <= q[3]));
 const inflate = async (buf) => {
   const d = new DecompressionStream('deflate'),
     w = d.writable.getWriter();
@@ -223,10 +220,10 @@ export class Terrain {
     this.buildTrees();
   }
   async start() {
-    this.list = new Set(await getJson('data/packs/list.json'));
-    this.roots = [[0, 0, 0]];
+    this.list = new Set(await getJson(REGION.files + 'list.json'));
+    this.roots = [[0, ...REGION.square]];
     await this.coarse('base');
-    this.coarse('far').catch(() => setTimeout(() => this.coarse('far').catch(() => {}), 20000)); // the outer islands, once Taiwan is there
+    if (REGION.far) this.coarse('far').catch(() => setTimeout(() => this.coarse('far').catch(() => {}), 20000)); // the outer islands, once Taiwan is there
   }
   /** Loads a pack of coarse tiles that stay. Those outside the first square are starting points of their own. */
   async coarse(name: string) {
@@ -235,20 +232,21 @@ export class Terrain {
     await Promise.all(K.map((k) => this.make(k, name)));
     for (const k of K) {
       const [l, x, y] = k.split('/').map(Number);
-      if (l === 2 && (x < 0 || y < 0 || x > 3 || y > 3)) this.roots.push([l, x, y]);
+      if (l === 2 && (x >> 2 !== REGION.square[0] || y >> 2 !== REGION.square[1])) this.roots.push([l, x, y]);
     }
   }
   // ---------- files ----------
   packOf(l: number, x: number, y: number) {
     const n = (v: number) => (v < 0 ? `n${-v}` : v);
-    return l < 3 ? (x < 0 || y < 0 ? 'far' : 'base') : `${n(x >> (l - 3))}-${n(y >> (l - 3))}`;
+    if (REGION.split && l === 5) return `${x >> 1}-${y >> 1}-f`;
+    return l < 3 ? (REGION.far && (x < 0 || y < 0) ? 'far' : 'base') : `${n(x >> (l - 3))}-${n(y >> (l - 3))}`;
   }
   pack(name: string) {
     let p = this.packs.get(name);
     if (!p) {
       p = { index: null, used: this.frame };
       this.packs.set(name, p);
-      p.wait = get(`data/packs/${name}.bin`, (data) => {
+      p.wait = get(`${REGION.files}${name}.bin`, (data) => {
         const len = new DataView(data).getUint32(0, true);
         p.index = new Map(Object.entries(JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, len)))));
         p.data = data;
@@ -268,7 +266,7 @@ export class Terrain {
     if (this.tiles.has(key)) return this.tiles.get(key).wait;
     const [l, x, y] = key.split('/').map(Number),
       size = sizeOf(l),
-      t: any = { key, l, x, y, size, x0: -HALF + x * size, z0: -HALF + y * size, ready: false, used: this.frame };
+      t: any = { key, l, x, y, size, x0: WEST + x * size, z0: NORTH + y * size, ready: false, used: this.frame };
     this.tiles.set(key, t);
     t.wait = (async () => {
       const name = from ?? this.packOf(l, x, y);
@@ -547,7 +545,7 @@ export class Terrain {
     if (c && c.ready && !c.gone && x >= c.x0 && z >= c.z0 && x < c.x0 + c.size && z < c.z0 + c.size) return c;
     for (let l = 5; l >= 0; l--) {
       const s = sizeOf(l),
-        t = this.tiles.get(`${l}/${Math.floor((x + HALF) / s)}/${Math.floor((z + HALF) / s)}`);
+        t = this.tiles.get(`${l}/${Math.floor((x - WEST) / s)}/${Math.floor((z - NORTH) / s)}`);
       if (t?.ready) {
         if (l === 5 && !t.sea) this.near_ = t;
         return t;
@@ -567,7 +565,7 @@ export class Terrain {
   }
   kindAt(x: number, z: number) {
     const s = 10240,
-      t = this.tiles.get(`5/${Math.floor((x + HALF) / s)}/${Math.floor((z + HALF) / s)}`);
+      t = this.tiles.get(`5/${Math.floor((x - WEST) / s)}/${Math.floor((z - NORTH) / s)}`);
     return t?.kind ? t.kind[(((z - t.z0) / 40) | 0) * 256 + (((x - t.x0) / 40) | 0)] : t?.sea ? 0 : -1;
   }
   toneAt(x: number, z: number) {
@@ -695,8 +693,8 @@ export class Terrain {
   }
   gap(l: number, x: number, y: number, e: THREE.Vector3) {
     const s = sizeOf(l),
-      x0 = -HALF + x * s,
-      z0 = -HALF + y * s;
+      x0 = WEST + x * s,
+      z0 = NORTH + y * s;
     return Math.hypot(Math.max(x0 - e.x, 0, e.x - x0 - s), Math.max(z0 - e.z, 0, e.z - z0 - s), Math.max(0, e.y - 1500) * 0.8);
   }
   exists(l: number, x: number, y: number) {

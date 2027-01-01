@@ -4,6 +4,7 @@ import { mapped } from '../world/terrain';
 import type { Sim } from '../main';
 import type { Flight } from '../flight/physics';
 import { tr } from '../core/lang';
+import { REGION } from '../core/region';
 const kts = (v: number) => Math.round(v / KT);
 /** What stops an engine from starting: [reason, control to look at, how to put it right]. */
 export function dead(s: Sim) {
@@ -507,8 +508,8 @@ const RULES = [
     (s: Sim, f: Flight) =>
       !mapped(f.p[0], f.p[2], 8000) && {
         t: tr('快飛出地形範圍了'),
-        why: tr('這裡只有台灣和周圍海面，再過去沒有地形。'),
-        fix: tr('轉回台灣的方向。'),
+        why: REGION.edge[0],
+        fix: REGION.edge[1],
         id: 'map',
         help: [
           tr('幫我轉回去'),

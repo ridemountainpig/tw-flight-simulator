@@ -6,7 +6,7 @@ import { save } from './play';
 import type { Sim } from '../main';
 import { tr } from '../core/lang';
 const hyp = Math.hypot,
-  at = (n: number) => PLACES.find((p) => p.name === n);
+  at = (n: string) => PLACES.find((p) => p.name === n);
 
 export const RACES = [
   {

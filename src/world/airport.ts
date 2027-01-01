@@ -31,6 +31,7 @@ import { FRAMES } from '../aircraft/airframe-data';
 import type { AircraftType, AirportData, AirportInfo, Frame, Stand, Vec } from '../core/domain';
 import type { Sim } from '../main';
 import { tr } from '../core/lang';
+import { REGION } from '../core/region';
 
 const YELLOW = '#e3b21c',
   WHITE = '#e8e8e2',
@@ -193,47 +194,23 @@ export class Paint {
 const frame = (x: number, z: number, h: number): Frame => ({ x, z, h, dx: Math.sin(h), dz: -Math.cos(h) });
 export const at = (f: Frame, s: number, t = 0): Vec => [f.x + f.dx * s - f.dz * t, f.z + f.dz * s + f.dx * t];
 
-const IATA: Record<string, string> = {
-  RCTP: 'TPE',
-  RCSS: 'TSA',
-  RCMQ: 'RMQ',
-  RCKH: 'KHH',
-  RCYU: 'HUN',
-  RCFN: 'TTT',
-  RCNN: 'TNN',
-  RCQC: 'MZG',
-  RCKU: 'CYI',
-};
-export const AIRPORTS: AirportInfo[] = [
-  ['RCTP', tr('桃園'), tr('桃園國際機場'), 58821, -130571.5],
-  ['RCSS', tr('松山'), tr('台北松山機場'), 91095.9, -129585.3],
-  ['RCMQ', tr('台中'), tr('台中國際機場'), -2944.6, -40394.3],
-  ['RCKH', tr('高雄'), tr('高雄國際機場'), -30854.6, 146475.5],
-  ['RCYU', tr('花蓮'), tr('花蓮機場'), 98476.5, -13978.8],
-  ['RCFN', tr('台東'), tr('台東豐年機場'), 46405.3, 126750.1],
-  ['RCNN', tr('台南'), tr('台南機場'), -45538.5, 105097.7],
-  ['RCQC', tr('澎湖'), tr('澎湖馬公機場'), -104333.8, 36317.5],
-  ['RCKU', tr('嘉義'), tr('嘉義機場'), -26508.8, 48422],
-].map(([icao, short, name, x, z]: any[]) => ({ icao, iata: IATA[icao], code: `${IATA[icao]} / ${icao}`, short, name, x, z }));
+export const AIRPORTS: AirportInfo[] = REGION.ports.map(({ icao, iata, short, name, x, z }) => ({
+  icao,
+  iata,
+  code: `${iata} / ${icao}`,
+  short,
+  name,
+  x,
+  z,
+}));
 /** Both codes of an airport, such as "TPE / RCTP". */
 export const codes = (icao: string): string => AIRPORTS.find((a) => a.icao === icao)?.code ?? icao;
-const ENGLISH: Record<string, string> = {
-  RCTP: 'Taoyuan',
-  RCSS: 'Songshan',
-  RCMQ: 'Taichung',
-  RCKH: 'Kaohsiung',
-  RCYU: 'Hualien',
-  RCFN: 'Fengnian',
-  RCNN: 'Tainan',
-  RCQC: 'Magong',
-  RCKU: 'Chiayi',
-};
 const files = new Map<string, Promise<AirportData>>();
 export const airportData = (icao: string): Promise<AirportData> => {
   if (!files.has(icao))
     files.set(
       icao,
-      getJson(`data/packs/${icao}.json`)
+      getJson(`${REGION.files}${icao}.json`)
         .then(prepare)
         .catch((e) => {
           files.delete(icao);
@@ -245,7 +222,7 @@ export const airportData = (icao: string): Promise<AirportData> => {
 
 /** Runway ends, stands and the taxi graph, in world metres. */
 function prepare(d: AirportData): AirportData {
-  d.english = ENGLISH[d.icao];
+  d.english = REGION.ports.find((p) => p.icao === d.icao).radio;
   d.short = AIRPORTS.find((a) => a.icao === d.icao).short;
   d.ends = [];
   const rnd = random(hashText(d.icao));
@@ -662,7 +639,9 @@ export class Airport {
   /** Rough maps of what is paved and what belongs to the airport, 4 m cells. */
   maps() {
     const d = this.d,
-      n = (this.n = 1800),
+      // 7.2 km across, or more for an airport whose runways reach further
+      far = Math.max(...d.runways.flatMap((r) => [r.a, r.b].flatMap((p) => [Math.abs(p[0] - d.c[0]), Math.abs(p[1] - d.c[1])]))),
+      n = (this.n = Math.max(1800, Math.ceil((far + 200) / 20) * 10)),
       c = canvas(n),
       g = c.getContext('2d', { willReadFrequently: true }),
       P = ([x, z]) => [(x - d.c[0]) / 4 + n / 2, (z - d.c[1]) / 4 + n / 2],
@@ -812,12 +791,18 @@ export class Airport {
       return s;
     };
     this.roadsBy = by;
+    const widest = d.icao.startsWith('RJ') ? 5 : 10; // in Japan the map tells car park lanes from the narrow carriageways beside them
     for (const s of seg) {
-      if (s.l < 16 || s.w > 10) continue;
+      if (s.l < 16 || s.w > widest) continue;
       const m = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
       let ok = false;
       for (const q of by(...(m as [any, any])))
-        if (q !== s && (q as any).l > 14 && (q as any).w <= 10 && Math.abs((q as any).d[0] * s.d[0] + (q as any).d[1] * s.d[1]) > 0.985) {
+        if (
+          q !== s &&
+          (q as any).l > 14 &&
+          (q as any).w <= widest &&
+          Math.abs((q as any).d[0] * s.d[0] + (q as any).d[1] * s.d[1]) > 0.985
+        ) {
           const n = nearest(m, (q as any).a, (q as any).b);
           if (n.d > 9 && n.d < 42 && n.t > 0.02 && n.t < 0.98) {
             ok = true;
@@ -973,6 +958,27 @@ export class Airport {
         q.p.map(rel),
         (q.h ?? []).map((h) => h.map(rel)),
       );
+    // The mapped aprons of Haneda and Narita stop short of the terminals: concrete up to the walls and a pavement on the town side.
+    if (d.icao.startsWith('RJ')) {
+      P.use(SLAB, 2);
+      for (const t of d.terminals) {
+        const r = t.slice(1).map(rel);
+        P.poly(r);
+        for (let i = 0; i < r.length; i++) {
+          const a = r[i],
+            b = r[(i + 1) % r.length],
+            [dx, dz, l] = unit(a, b),
+            n = [-dz * 34, dx * 34];
+          if (l < 0.1) continue;
+          P.poly([
+            [a[0] + n[0], a[1] + n[1]],
+            [b[0] + n[0], b[1] + n[1]],
+            [b[0] - n[0], b[1] - n[1]],
+            [a[0] - n[0], a[1] - n[1]],
+          ]).poly(Array.from({ length: 14 }, (_, k) => [a[0] + Math.cos((k / 7) * Math.PI) * 34, a[1] + Math.sin((k / 7) * Math.PI) * 34]));
+        }
+      }
+    }
     // Service road along the head of the stands
     const heads = d.stands.filter((s) => s.jet);
     for (const s of heads) {
@@ -1197,7 +1203,8 @@ export class Airport {
       cells = new Map(),
       halls = [],
       big = d.terminals.map((t: number) => ({ t })),
-      solid = [];
+      solid = [],
+      decks: number[][] = [];
     let tower = d.tower?.p;
     const lots = d.stands.map((q) => this.rel(q.p)),
       ctx = {
@@ -1217,6 +1224,8 @@ export class Airport {
                 ][cars.length % 3]),
           );
         },
+        flat: d.icao.startsWith('RJ'),
+        park: (...a: number[]) => decks.push(a),
         name: (...a) => names.push(a),
       };
     for (const b of d.b ?? []) {
@@ -1225,9 +1234,10 @@ export class Airport {
       const P = new Plot(r);
       if (P.area < 40) continue;
       const key = Math.floor(P.c[0] / 520) + ',' + Math.floor(P.c[1] / 520),
-        C = b.k === 'term' ? new Shape() : (cells.get(key) ?? cells.set(key, new Shape()).get(key));
+        own = b.k === 'term' && !ctx.flat,
+        C = own ? new Shape() : (cells.get(key) ?? cells.set(key, new Shape()).get(key));
       (MAKE[b.k] ?? MAKE.misc)(C, b, P, low(r), ctx);
-      if (b.k === 'term') halls.push(C);
+      if (own) halls.push(C);
       if (b.k !== 'canopy') solid.push(r.map(([x, z]) => [x + d.c[0], z + d.c[1]]));
     }
     d.solid = solid;
@@ -1315,9 +1325,10 @@ export class Airport {
         ink = [],
         max = this.small ? 260 : 2600,
         k = Math.min(0.62, max / Math.max(1, this.bays.length));
-      for (const b of this.bays)
+      const slots = this.bays.map((b) => [b[0], this.y(b[0], b[1]), b[1], Math.atan2(-b[4].d[1] * b[3], -b[4].d[0] * b[3])]);
+      for (const b of this.small ? slots : slots.concat(decks))
         if (rnd() < k) {
-          at_.push(b[0], this.y(b[0], b[1]), b[1], Math.atan2(-b[4].d[1] * b[3], -b[4].d[0] * b[3]) + (rnd() > 0.7 ? Math.PI : 0));
+          at_.push(b[0], b[1], b[2], b[3] + (rnd() > 0.7 ? Math.PI : 0));
           ink.push(
             ...[
               [0.86, 0.86, 0.85, 1],

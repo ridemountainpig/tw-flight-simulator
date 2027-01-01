@@ -6,6 +6,7 @@ import { mainZ } from './taxi';
 import type { Sim } from '../main';
 import type { RunwayEnd } from '../core/domain';
 import { COMMA, tr } from '../core/lang';
+import { REGION } from '../core/region';
 const hyp = Math.hypot,
   spell = { 0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'niner' };
 export const digits = (t: string) =>
@@ -13,37 +14,14 @@ export const digits = (t: string) =>
     .split('')
     .map((c) => spell[c] ?? { L: 'left', R: 'right', C: 'center' }[c] ?? c)
     .join(' ');
-/** Ground, tower and approach of each airport, and the area control centre for those higher up. */
-export const FREQ: any = {
-  RCTP: ['121.7', '118.7', '125.1'],
-  RCSS: ['121.9', '118.1', '119.7'],
-  RCMQ: ['120.25', '118.75', '130.1'],
-  RCKH: ['121.9', '118.7', '124.7'],
-  RCYU: ['121.9', '118.1', '119.1'],
-  RCFN: ['121.9', '118.1', '119.4'],
-  RCNN: ['121.6', '118.4', '128.1'],
-  RCQC: ['121.9', '118.3', '128.1'],
-  RCKU: ['121.7', '118.6', '124.7'],
-  control: '126.7',
-};
-const TOWERS = {
-    RCTP: 'Taoyuan',
-    RCSS: 'Songshan',
-    RCMQ: 'Taichung',
-    RCKH: 'Kaohsiung',
-    RCYU: 'Hualien',
-    RCFN: 'Fengnian',
-    RCNN: 'Tainan',
-    RCQC: 'Magong',
-    RCKU: 'Chiayi',
-  },
-  NORTH = ['RCTP', 'RCSS', 'RCMQ', 'RCYU'];
+const portOf = (icao: string) => REGION.ports.find((p) => p.icao === icao) ?? REGION.ports[0];
+/** Area control, for those higher up: name on the radio, name in the subtitles, frequency. */
+export const [CONTROL, CONTROL_ZH, CONTROL_ON] = REGION.control;
 /** What the controllers of an airport are called on the radio. */
-export const unitOf = (icao: string) => ({
-  twr: TOWERS[icao] ?? 'Taoyuan',
-  app: !TOWERS[icao] || NORTH.includes(icao) ? 'Taipei' : 'Kaohsiung',
-  zh: !TOWERS[icao] || NORTH.includes(icao) ? tr('台北近場台') : tr('高雄近場台'),
-});
+export const unitOf = (icao: string) => {
+  const p = portOf(icao);
+  return { twr: p.radio, app: p.app, zh: p.appName };
+};
 export const alt = (m: number) => {
   const ft = Math.round(m / FT / 100) * 100;
   return ft >= 11000 ? `flight level ${String(ft / 100).padStart(3, '0')}` : `${ft} feet`;
@@ -81,7 +59,7 @@ export class ATC {
     this.freq = this.f(state === 'parked' || state === 'taxi' ? 0 : state === 'lineup' ? 1 : 2);
   }
   f(i: number) {
-    return (FREQ[this.sim.airport?.d.icao ?? this.sim.from] ?? FREQ.RCTP)[i];
+    return portOf(this.sim.airport?.d.icao ?? this.sim.from).freq[i];
   }
   get cs() {
     return this.sim.callsign ?? 'SKA127';
@@ -103,7 +81,7 @@ export class ATC {
   }
   /** Who is listening on the frequency in use, for the subtitles. */
   get station() {
-    return this.freq === FREQ.control ? tr('台北區管中心') : { gnd: tr('地面席'), twr: tr('塔台'), app: this.unit.zh }[this.desk];
+    return this.freq === CONTROL_ON ? CONTROL_ZH : { gnd: tr('地面席'), twr: tr('塔台'), app: this.unit.zh }[this.desk];
   }
   /** Letter of the current airport information: a new one every hour. */
   get letter() {
@@ -111,12 +89,12 @@ export class ATC {
   }
   /** Sends the aircraft to another frequency. The change is made just before the first call there. */
   hand(i: number) {
-    const to = i === 3 ? FREQ.control : this.f(i);
+    const to = i === 3 ? CONTROL_ON : this.f(i);
     if (this.freq === to) return false;
     const U = this.unit,
       who = ['Ground', 'Tower', 'Approach'][i],
-      name = i === 3 ? 'Taipei Control' : `${i === 2 ? U.app : U.twr} ${who}`,
-      zh = i === 3 ? tr('台北區管中心') : i === 2 ? U.zh : i ? tr('塔台') : tr('地面席');
+      name = i === 3 ? CONTROL : `${i === 2 ? U.app : U.twr} ${who}`,
+      zh = i === 3 ? CONTROL_ZH : i === 2 ? U.zh : i ? tr('塔台') : tr('地面席');
     this.queue.push({
       who: 'atc',
       en: `${this.cs}, contact ${name}, ${to}, good day.`,
@@ -611,8 +589,8 @@ export class ATC {
       up = s.f.v[1] > 1.5,
       down = s.f.v[1] < -1.5;
     this.hand(i);
-    const name = i === 3 ? 'Taipei Control' : `${this.unit.app} Approach`,
-      zh = i === 3 ? tr('台北區管中心') : this.unit.zh;
+    const name = i === 3 ? CONTROL : `${this.unit.app} Approach`,
+      zh = i === 3 ? CONTROL_ZH : this.unit.zh;
     this.both(
       `${name}, ${this.full}, ${up ? `passing ${alt(y)}, climbing` : down ? `passing ${alt(y)}, descending` : `maintaining ${alt(y)}`}.`,
       tr`${zh}，回報目前高度。`,
@@ -748,7 +726,7 @@ export class ATC {
     } else if (this.state === 'enroute' && s.arr && s.plan?.phase === 'approach') {
       this.approach();
       wait(20);
-    } else if (this.state === 'enroute' && this.freq !== FREQ.control && f.altitude > 6000 && f.v[1] > -2 && !f.type.light) {
+    } else if (this.state === 'enroute' && this.freq !== CONTROL_ON && f.altitude > 6000 && f.v[1] > -2 && !f.type.light) {
       this.change(3);
       wait(25);
     } else if (this.state === 'enroute' && s.airport && this.freq !== this.f(2) && f.altitude < 5600 && f.v[1] < 2) {

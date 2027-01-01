@@ -27,6 +27,19 @@ const lang = (page.lang = pick()) as Lang;
 const leaving = lang !== 'zh' && document.documentElement.lang === 'zh-Hant';
 if (leaving) location.replace(new URL(`${lang}/${location.search}${location.hash.replace(/^#lang=.*/, '')}`, document.baseURI));
 
+/** The map to fly on: ?map=jp in the address, or else the one chosen before. See src/core/region.ts. */
+const region = (page.region = (() => {
+  const asked = new URLSearchParams(location.search).get('map');
+  if (asked === 'tw' || asked === 'jp') return asked;
+  try {
+    if (JSON.parse(localStorage.getItem('tw-sim-region')) === 'jp') return 'jp';
+  } catch {
+    // Storage may be closed to this page.
+  }
+  return 'tw';
+})());
+const files = region === 'jp' ? 'data/japan/' : 'data/packs/';
+
 // What is said before lang/en.json and lang/ja.json are here.
 const SAY = {
   zh: {
@@ -68,7 +81,7 @@ if (lang === 'ja') {
 const net = (page.net = { bytes: 0, at: performance.now(), again: '' });
 // The map's first files are asked for at once, while the program is still on its way.
 page.early = {};
-for (const file of leaving ? [] : ['data/packs/list.json', 'data/packs/base.bin'])
+for (const file of leaving ? [] : [`${files}list.json`, `${files}base.bin`])
   page.early[file] = fetch(file)
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((b) => {
