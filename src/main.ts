@@ -19,6 +19,8 @@ import { Salon } from './passengers/salon';
 import { ownCallsign } from './world/airlines';
 import { Coach } from './ui/guide';
 import { Sound } from './audio/sound';
+import { Alerts } from './audio/alerts';
+import { commandCue, switchCue } from './audio/cues';
 import { Cameras, quick } from './render/cameras';
 import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } from './play/play';
 import { PLACES, taipei101, sky85 } from './core/places';
@@ -102,6 +104,7 @@ export class Sim {
   puffs: Puffs;
   cams: Cameras;
   sound: Sound;
+  alerts = new Alerts(this);
   coach: Coach;
   fx: { touch: (q: any) => void };
   world: World;
@@ -178,7 +181,6 @@ export class Sim {
   listen: number;
   ms: number;
   tuneAt: number;
-  heardAlert: any;
   constructor() {
     this.small = small;
     this.coarse = coarse;
@@ -955,6 +957,7 @@ export class Sim {
       this.traffic.sky.fill({ x: f.p[0], z: f.p[2] });
       this.trafficAt = null;
       this.said.clear();
+      this.topped = -1;
       this.warn = '';
       this.reported = false;
       this.landings = 0;
@@ -1253,6 +1256,7 @@ export class Sim {
     this.landings = 0;
     this.reported = false;
     this.said.clear();
+    this.topped = -1;
     this.nextLook = 0;
     this.mode = 'fly';
     this.cams.trail = null;
@@ -1270,7 +1274,7 @@ export class Sim {
       T = f.type,
       last = T.flapName.length - 1,
       say = (t: string) => this.note(t, false, 1300);
-    if (!['thrust', 'scratch'].includes(k)) this.sound.click();
+    if (!['thrust', 'scratch'].includes(k)) this.sound.touch(commandCue(k));
     if (k === 'cl') {
       const e = f.engines[v];
       if (this.drill?.on && !f.onGround && s.master[v] && s.starting[v] && !e.run && !e.fire)
@@ -1354,7 +1358,7 @@ export class Sim {
       if (ap.on) {
         ap.off();
         c.roll = c.pitch = 0;
-        this.sound.disconnect();
+        this.alerts.disconnect();
         say(tr('自動駕駛解除'));
       }
       this.pilot.stop();
@@ -1920,7 +1924,7 @@ export class Sim {
         const h = this.point(e.clientX, e.clientY);
         if (h?.item?.turn) {
           h.item.turn(Math.sign(e.deltaY));
-          this.sound.beep(1500, 0.012, 0.025, 'square');
+          this.sound.touch('detent');
           this.hover(e);
         } else this.cams.zoom(e.deltaY);
       },
@@ -2028,8 +2032,10 @@ export class Sim {
     if (i.act) {
       this.pilot.rest = false;
       const was = this.trace();
+      // a panel switch has a sound of its own; a lever sounds like the command it gives
+      if (i.k) this.sound.touch(switchCue(i));
       i.act();
-      this.sound.click();
+      if (!i.k) this.sound.click();
       this.ui.sync();
       const none = was === this.trace();
       if (none && !/^操縱|^側桿/.test(this.describe(h))) this.note(this.idle(h), false, 2200);
@@ -2168,13 +2174,13 @@ export class Sim {
       this.pilot.stop();
       if (ap.on) {
         ap.off();
-        this.sound.disconnect();
+        this.alerts.disconnect(true);
       }
       this.note(tr('改由你操控'));
       this.ui.sync();
     } else if (ap.on && (Math.abs(x) > 0.3 || Math.abs(y) > 0.3)) {
       ap.off();
-      this.sound.disconnect();
+      this.alerts.disconnect(true);
       this.ui.sync();
       this.note(tr('手動操作，自動駕駛解除'));
     }
@@ -2536,6 +2542,10 @@ export class Sim {
   }
 
   // ---------- what happens on the way ----------
+  /** Greatest height above the ground since take-off, in feet; -1 for a flight that began in the air. */
+  topped = -1;
+  /** Traffic alert of the step before. */
+  evading = 0;
   events(dt: number) {
     if (this.surprise > 0 && (this.surprise -= dt / Math.max(1, this.rate)) <= 0) {
       /* the fault asked for, in this flight only */ const L = (
@@ -2561,14 +2571,7 @@ export class Sim {
       this.finish(true);
       return;
     }
-    if (this.sys.newest !== this.heardAlert) {
-      this.heardAlert = this.sys.newest;
-      if (this.sys.newest) {
-        if (T.mil && S.cx && !S.off)
-          S.betty((this.sys.newest[1] as any).startsWith('FUEL') ? 'b.bingo' : (this.sys.newest[0] as any) > 2 ? 'b.warning' : 'b.caution');
-        else S.chimes(this.sys.newest[0]);
-      }
-    }
+    this.alerts.update(dt);
     this.drill.update(dt);
     if (this.lesson && !this.drill.on) this.teach(dt);
     this.coach.update(dt);
@@ -2604,6 +2607,7 @@ export class Sim {
       return;
     }
     if (f.onGround) {
+      this.topped = 0;
       if (!f.touch && c.throttle > 0.5) {
         if (jet && kt > 100) once('100', () => S.say('one hundred knots'));
         if (jet && !T.small && kt > V_.v1 / KT) once('v1', () => S.say('V one'));
@@ -2649,6 +2653,8 @@ export class Sim {
     if (f.v[1] < -0.8 && f.gear > 0.9)
       for (const h in calls) if (agl < +h && agl > (h as any) * 0.72 - 4) once('h' + h, () => S.say(calls[h], 'box'));
     if (agl > 700) for (const h in calls) if (agl > +h + 300) said.delete('h' + h);
+    if (this.ap.appr && !T.small && T.maker !== 'airbus' && agl < 380 && agl > 310)
+      once('near', () => S.say('approaching minimums', 'box'));
     if (this.ap.appr && !T.small && agl < 300) once('min', () => S.say('minimums', 'box'));
     if (f.agl > 20) {
       const near = this.airport?.d.ends.some((e) => {
@@ -2692,6 +2698,26 @@ export class Sim {
       ) {
         this.warn = 'GEAR';
         S.alarm('too low, gear');
+      } else if (
+        jet &&
+        !T.small &&
+        near &&
+        !this.drill.on &&
+        f.gear > 0.9 &&
+        c.flaps < T.flapName.length - 2 &&
+        agl < 245 &&
+        f.v[1] < -1.5
+      ) {
+        this.warn = 'FLAPS';
+        S.alarm('too low, flaps');
+      }
+      // losing height again right after take-off
+      if (this.topped >= 0 && !f.touch && jet && !T.small) {
+        this.topped = Math.max(this.topped, agl);
+        if (this.topped < 1300 && agl < this.topped * 0.9 - 20 && f.v[1] < -1) {
+          this.warn ||= "DON'T SINK";
+          S.alarm('dont sink');
+        }
       }
       if (Math.abs(f.bank) > 45 * DEG && !T.small) S.alarm('bank angle');
     }
@@ -2702,7 +2728,11 @@ export class Sim {
     if (al === 2) {
       this.hint(tr`TCAS：${this.traffic.threat === 'CLIMB' ? tr('爬升') : tr('下降')}避讓`, true, 700);
       S.alarm(this.traffic.threat === 'CLIMB' ? 'climb, climb' : 'descend, descend');
-    } else if (al === 1) S.alarm('traffic, traffic', 12000);
+    } else {
+      if (this.evading === 2) S.alarm('clear of conflict', 0);
+      else if (al === 1) S.alarm('traffic, traffic', 12000);
+    }
+    this.evading = al;
   }
   /** Whoever is guiding now: a procedure for a fault goes before a lesson. */
   get teacher() {

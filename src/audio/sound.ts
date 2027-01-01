@@ -1,6 +1,8 @@
 // Engines, air, wheels, motors, switches, warnings and voices, all made in the browser. Starts from a click, as browsers require.
 import { clamp } from '../core/core';
 import { Voice } from './voice';
+import { draw, levelOf } from './cues';
+import type { CueName } from './cues';
 import type { Sim } from '../main';
 /** Fan blades, shaft speed at full power in Hz, and how much of each part is heard. */
 const FAN = {
@@ -81,6 +83,10 @@ export class Sound {
   dog: any;
   barks: any;
   rang: number;
+  inside = true;
+  cues = new Map<CueName, AudioBuffer>();
+  touched = 0;
+  wipe = 0;
   constructor() {
     this.voice = new Voice(this);
     this.level = 1;
@@ -402,6 +408,7 @@ export class Sound {
       dt = Math.max(1e-3, t - (this.at ?? t)),
       d = Math.max(20, sim.listen ?? 120);
     this.at = t;
+    this.inside = inside;
     this.fighter = !!T.mil;
     // Doppler, distance and which end of the engine faces the listener
     const speed = clamp((d - (this.far ?? d)) / dt, -300, 300);
@@ -527,6 +534,13 @@ export class Sound {
     to(this.hum[0].g.gain, inside && jet ? live_ * 0.0016 : 0);
     to(this.hum[1].o.frequency, P ? 3100 : 800);
     to(this.hum[1].g.gain, inside ? live_ * 0.0009 : 0);
+    {
+      // the blade reaches the end of its stroke twice a turn
+      const w = sim.sys.wipers,
+        n = w && sim.sys.ac !== false && live && inside && !T.heli ? Math.floor((sim.time * (w === 2 ? 6.4 : 3.6)) / Math.PI) : 0;
+      if (n && n !== this.wipe) this.cue('wiper', { level: seat ? 0.4 : 1, rate: w === 2 ? 1.5 : 1 });
+      this.wipe = n;
+    }
     const rate = (k: string, v: number) => {
         const w = this[k] ?? v;
         this[k] = v;
@@ -637,19 +651,33 @@ export class Sound {
   hiss(a: number, b: number, level: number) {
     this.noiseAt(a, b - a, level, 'bandpass', 2200);
   }
-  click() {
+  /** Plays one of the drawn sounds. after: seconds from now. Warnings are heard outside too, only fainter. */
+  cue(name: CueName, { after = 0, level = 1, rate = 1 } = {}) {
     if (!this.cx || this.off) return;
+    let b = this.cues.get(name);
+    if (!b) {
+      const d = draw(name, this.cx.sampleRate);
+      b = this.cx.createBuffer(1, d.length, this.cx.sampleRate) as AudioBuffer;
+      b.getChannelData(0).set(d);
+      this.cues.set(name, b);
+    }
     const s = this.cx.createBufferSource(),
-      k = this.cx.createBiquadFilter();
-    s.buffer = this.white;
-    k.type = 'bandpass';
-    k.frequency.value = 2600;
-    k.Q.value = 1.5;
-    s.connect(k);
-    this.shape(k, 0.22, 0.022);
-    s.start(0, Math.random());
-    s.stop(this.cx.currentTime + 0.05);
-    this.beep(240, 0.03, 0.07, 'triangle');
+      g = this.cx.createGain();
+    s.buffer = b;
+    s.playbackRate.value = rate;
+    g.gain.value = levelOf(name) * level * (this.inside ? 1 : 0.5);
+    s.connect(g).connect(this.fx);
+    s.start(this.cx.currentTime + after);
+  }
+  /** A switch under the finger. One touch often runs through several commands; only the first is heard. */
+  touch(name: CueName) {
+    const now = performance.now();
+    if (now - this.touched < 60 && name !== 'detent') return;
+    this.touched = now;
+    this.cue(name, { rate: 0.96 + Math.random() * 0.08, level: 0.9 + Math.random() * 0.2 });
+  }
+  click() {
+    this.touch('button');
   }
   chime() {
     this.beep(587, 1.1, 0.09);
@@ -659,9 +687,6 @@ export class Sound {
     if (level === 3) {
       for (let i = 0; i < 3; i++) setTimeout(() => this.beep(1000, 0.18, 0.09, 'triangle'), i * 260);
     } else this.beep(760, 0.5, 0.07);
-  }
-  disconnect() {
-    for (let i = 0; i < 3; i++) setTimeout(() => this.beep(i % 2 ? 620 : 820, 0.16, 0.09, 'square'), i * 170);
   }
   thump(sink: number) {
     this.hit(Math.min(2.4, 0.5 + sink * 0.5), 240);

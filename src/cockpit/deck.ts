@@ -567,6 +567,7 @@ export function fcu(pit: Cockpit, P: any) {
   P.knob(961, 194, 10.4, '', {
     ...big,
     turn: turn('selAlt'),
+    collar: true,
     push: () => sim.do('altMode'),
     at: () => ap.sel.alt * 0.01,
     tip: '高度：滾輪調整，點一下開始爬升或下降',
@@ -610,6 +611,7 @@ export function efisAirbus(pit, P, m, k: number) {
     .text(m(212), 124, s.std ? '' : 'QNH', 2.2, '#ffd9ae')
     .lcd(m(198), 142, 25, 8.4, () => (s.std ? 'Std' : `${s.baro}`), { c: '#ffd9ae', size: 8.4 })
     .knob(m(195), 204, 10, '', {
+      collar: true,
       turn: (d) => sim.do('baro', -d),
       push: () => sim.do('std'),
       at: () => s.baro * 0.2,

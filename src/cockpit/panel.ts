@@ -12,6 +12,8 @@ export const SCREW = '#2b3034',
   GREEN = '#45ee7b',
   WHITE = '#f3f3ec',
   RED = '#ff4034';
+/** The smallest print of the drawings cannot be read from the seat; it is set a little larger, as the engraving of a real panel is. */
+const print = (n: number) => (n < 3.4 ? Math.min(3.4, n * 1.3) : n);
 const FONT = '"Arial Narrow", "Roboto Condensed", Arial, sans-serif';
 const shade = (c, k: number) => {
   const n = parseInt(c.slice(1), 16);
@@ -199,7 +201,7 @@ export class Panel {
     y: number,
     r: number,
     label: string,
-    { turn, push, at = () => 0, id, tip, legends, dark = false, bar, c, ls, sweep, gap = 0 }: any = {},
+    { turn, push, at = () => 0, id, tip, legends, dark = false, bar, c, ls, sweep, gap = 0, collar }: any = {},
   ) {
     return this.add({
       k: 'knob',
@@ -221,6 +223,7 @@ export class Panel {
       ls,
       sweep,
       gap,
+      collar /* toothed ring under the knob */,
     });
   }
   toggle(
@@ -302,7 +305,7 @@ export class Panel {
       for (const x of [4, this.w - 4]) for (const y of [4, this.h - 4]) fastener(g, x, y, 1.9);
     }
     for (const m of this.marks) {
-      if (m.k === 'text') T(m.t, m.x, m.y, m.size, m.c, m.align);
+      if (m.k === 'text') T(m.t, m.x, m.y, print(m.size), m.c, m.align);
       else if (m.k === 'plate') {
         g.fillStyle = m.c;
         g.beginPath();
@@ -386,6 +389,7 @@ export class Panel {
         }
       }
     }
+    for (const o of this.items) this.settle(g, o);
     for (const o of this.items) {
       const { x, y, w, h } = o;
       if (o.k === 'key') this.face(g, T, o);
@@ -414,9 +418,9 @@ export class Panel {
         );
       } else if (o.k === 'knob') this.dial(g, T, o);
       else if (o.k === 'toggle') {
-        if (o.label) T(o.label, x, y - 12.5 - (String(o.label).split('\n').length - 1) * 1.6, o.ls ?? 2.7, o.ink ?? WHITE);
-        T(o.on, x, y - 8.6, 2.2, o.ink ?? '#eceeea');
-        T(o.off, x, y + 8.8, 2.2, o.ink ?? '#eceeea');
+        if (o.label) T(o.label, x, y - 12.5 - (String(o.label).split('\n').length - 1) * 1.6, print(o.ls ?? 2.7), o.ink ?? WHITE);
+        T(o.on, x, y - 8.6, print(2.2), o.ink ?? '#eceeea');
+        T(o.off, x, y + 8.8, print(2.2), o.ink ?? '#eceeea');
         if (o.dark) {
           g.strokeStyle = '#e9e4dc';
           g.lineWidth = 0.7;
@@ -502,12 +506,43 @@ export class Panel {
         }
     }
   }
+  /** The soft dark edge where a control stands on its plate, and the grime that gathers there. */
+  settle(g: CanvasRenderingContext2D, o) {
+    if (o.k === 'lamp') return;
+    const { x, y, w, h } = o,
+      disc = o.k === 'knob' || o.k === 'toggle' || o.round,
+      r = o.k === 'toggle' ? 4.6 : w / 2;
+    g.save();
+    if (disc) {
+      const R = r + Math.min(5, 1.6 + r * 0.32),
+        q = g.createRadialGradient(x, y + 0.5, r * 0.9, x, y + 0.7, R);
+      q.addColorStop(0, 'rgba(0,0,0,.5)');
+      q.addColorStop(0.45, 'rgba(0,0,0,.2)');
+      q.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = q;
+      g.beginPath();
+      g.arc(x, y + 0.7, R, 0, 7);
+      g.fill();
+    } else
+      for (const [e, a] of [
+        [2.4, 0.08],
+        [1.7, 0.12],
+        [1.1, 0.2],
+      ]) {
+        g.fillStyle = `rgba(0,0,0,${a})`;
+        g.beginPath();
+        g.roundRect(x - w / 2 - e, y - h / 2 - e + 0.35, w + e * 2, h + e * 2, e);
+        g.fill();
+      }
+    g.restore();
+  }
   /** Push button switch: black cap with two rows of legend that glow when lit. */
   face(g: CanvasRenderingContext2D, T, o) {
     const { x, y, w, h } = o,
       s = o.state?.() ?? [],
       fit = (t) => Math.min(4.4, (w - 2.4) / (String(t).length * 0.56));
-    if (o.label) T(o.label, x, y - h / 2 - 2.6 - (String(o.label).split('\n').length - 1) * 1.5, o.ls ?? 2.8, o.ink ?? WHITE);
+    if (o.label)
+      T(o.label, x, y - h / 2 - (o.ring ? 3.5 : 2.7) - (String(o.label).split('\n').length - 1) * 1.5, print(o.ls ?? 2.8), o.ink ?? WHITE);
     if (o.round) {
       g.fillStyle = '#e4e0d8';
       g.beginPath();
@@ -551,7 +586,21 @@ export class Panel {
       g.shadowColor = c;
       g.shadowBlur = this.ppm * 1.6;
     };
-    if (s[0]) {
+    if (/^▬+$/.test(s[0] ?? '')) {
+      // the light bar of an Airbus key: a green strip behind frosted plastic
+      const c = s[1] ?? GREEN,
+        a = Math.min(w * 0.6, 9.5),
+        b = Math.min(1.9, h * 0.17),
+        v = y - (s[2] ? h * 0.24 : 0);
+      lit(c);
+      g.fillStyle = c;
+      g.beginPath();
+      g.roundRect(x - a / 2, v - b / 2, a, b, 0.4);
+      g.fill();
+      g.shadowBlur = 0;
+      g.fillStyle = 'rgba(255,255,255,.55)';
+      g.fillRect(x - a / 2 + 0.6, v - b * 0.22, a - 1.2, b * 0.36);
+    } else if (s[0]) {
       lit(s[1] ?? AMBER);
       T(s[0], x, y - (s[2] || o.dim ? h * 0.22 : 0), fit(s[0]), s[1] ?? AMBER);
     }
@@ -582,13 +631,13 @@ export class Panel {
   /** Rotary control with its scale. bar: a selector with a grip across; otherwise a fluted round knob. */
   dial(g: CanvasRenderingContext2D, T, o) {
     const { x, y, r } = o,
-      k = o.ls ?? 2.5;
+      k = print(o.ls ?? 2.5);
     if (o.label)
       T(
         o.label,
         x,
-        y - r - 3.4 - (o.legends ? 4 : 0) - o.gap - (String(o.label).split('\n').length - 1) * 1.4,
-        o.ls ?? 2.8,
+        y - r - 3.4 - (o.legends ? 4.6 : 0) - o.gap - (String(o.label).split('\n').length - 1) * 1.4,
+        print(o.ls ?? 2.8),
         o.ink ?? WHITE,
       );
     g.strokeStyle = o.ink ?? '#ece8e0';
@@ -744,7 +793,7 @@ export class Panel {
       if (o.k === 'knob') {
         const r = o.r / 1000,
           d = Math.min(0.0155, r * 1.6),
-          n = 32,
+          n = o.r >= 6 && !o.bar && !LITE ? 56 : 32,
           c0 = o.c ?? (o.dark ? '#15171a' : '#30363a'),
           p = (q: number, k: number) => [U(o.x + Math.cos(q) * o.r * k), W(o.y - Math.sin(q) * o.r * k)],
           ring = (i: number, R: number, Z: number) => {
@@ -767,9 +816,25 @@ export class Panel {
         B.look(shade2(c0, 0.7), 0);
         band(r * 1.16, 0, r * 1.12, 0.0022);
         band(r * 1.12, 0.0022, r, 0.003);
+        if (o.collar) {
+          // the outer ring of a double knob: low, wide and toothed
+          const R = r * 1.3,
+            teeth = 18;
+          B.look(shade2(c0, 0.82), 0);
+          for (let i = 0; i < teeth * 4; i++) {
+            const e = (j: number) => (j % 4 < 2 ? R : R * 0.91),
+              q = (j: number, k: number, Z: number) => {
+                const a = (j / (teeth * 4)) * 6.28319;
+                return [x + Math.cos(a) * e(j) * k, y + Math.sin(a) * e(j) * k, z + Z];
+              };
+            B.quad(q(i, 1, 0.0005), q(i + 1, 1, 0.0005), q(i + 1, 1, d * 0.3), q(i, 1, d * 0.3));
+            B.quad(q(i, 1, d * 0.3), q(i + 1, 1, d * 0.3), q(i + 1, 0.72, d * 0.36), q(i, 0.72, d * 0.36));
+          }
+        }
         B.look(c0, 0);
-        band(r, 0.003, r * 0.97, d * 0.9, 0.05);
-        band(r * 0.97, d * 0.9, r * 0.88, d, 0.02);
+        band(r, 0.003, r * 0.965, d * 0.86, 0.045);
+        band(r * 0.965, d * 0.86, r * 0.93, d * 0.95, 0.02);
+        band(r * 0.93, d * 0.95, r * 0.88, d);
         B.look('#ffffff', 3);
         for (let i = 0; i < n; i++) {
           const a = (i / n) * 6.28319,

@@ -263,7 +263,7 @@ export function b777(pit, X) {
           tip: `下顯示器：${t}`,
         }),
     );
-    D.key(48, 64, 'CANC/RCL', W0, () => (s.auto = true), { w: 24, h: 8, ls: 2.4, tip: '回到自動換頁' });
+    D.key(48, 66, 'CANC/RCL', W0, () => (s.auto = true), { w: 24, h: 6, ls: 2.4, tip: '回到自動換頁' });
   }
   // Forward stand: two control display units with the lower display between them
   const E = pit.panel(480, 246, { x: 0, y: -0.712, z: 0.793, t: 47 }, { bg: st.low, base, ppm: 2.9, name: '飛行管理電腦' });

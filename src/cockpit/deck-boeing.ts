@@ -610,8 +610,8 @@ export function efis(pit, P, k: number, big: boolean, knob = big ? '#5a6064' : '
       ls: 2.2,
       tip: '導航顯示範圍',
     })
-    .toggle(14, 47, 'VOR 1', () => true, null, { on: '', off: 'ADF 1' })
-    .toggle(117, 47, 'VOR 2', () => true, null, { on: '', off: 'ADF 2' });
+    .toggle(14, 45, 'VOR 1', () => true, null, { on: '', off: 'ADF 1' })
+    .toggle(117, 45, 'VOR 2', () => true, null, { on: '', off: 'ADF 2' });
   [
     ['WXR', 'wxr'],
     ['STA', 'vor'],

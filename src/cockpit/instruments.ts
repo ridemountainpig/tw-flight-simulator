@@ -109,7 +109,7 @@ export function horizon(
   cy: number,
   px: number,
   clip,
-  { synthetic = false, sim }: any = {},
+  { synthetic = false, sim, reach = 999 }: any = {},
 ) {
   g.save();
   clip();
@@ -133,7 +133,7 @@ export function horizon(
   line(g, -900, 0, 900, 0);
   g.lineWidth = 2;
   for (let p = -30; p <= 40; p += 2.5) {
-    if (!p) continue;
+    if (!p || Math.abs(p - f.pitch / DEG) * px > reach /* leaves room for the bank scale and the radio height */) continue;
     const w = p % 10 ? (p % 5 ? 10 : 20) : 42,
       y = -p * px;
     line(g, -w, y, w, y);
@@ -231,6 +231,19 @@ export function beams(g: CanvasRenderingContext2D, sim: Sim, cx: number, cy: num
   if (b.along < 0) d(xr, cy + clamp(b.gs / 0.4, -2.4, 2.4) * 32);
 }
 
+/** A mode that has just changed stands in a white box for ten seconds. */
+const modes = new WeakMap<Flight, { t: string; at: number }[]>();
+function fresh(g: CanvasRenderingContext2D, sim: Sim, now: [string, number, number][]) {
+  const was = modes.get(sim.f) ?? now.map(([t]) => ({ t, at: -99 }));
+  modes.set(sim.f, was);
+  g.strokeStyle = C.white;
+  g.lineWidth = 2;
+  now.forEach(([t, x, w], i) => {
+    if (was[i].t !== t) was[i] = { t, at: sim.time };
+    const age = sim.time - was[i].at;
+    if (t && age >= 0 && age < 10) g.strokeRect(x - w / 2, 8, w, 24);
+  });
+}
 /** The Airbus primary flight display. */
 export function pfdAirbus(g: CanvasRenderingContext2D, sim: Sim) {
   // 512 x 512
@@ -240,10 +253,11 @@ export function pfdAirbus(g: CanvasRenderingContext2D, sim: Sim) {
     cx = 230,
     cy = 250;
   black(g, 512, 512);
-  horizon(g, f, cx, cy, 6.4, () => {
+  const inside = () => {
     g.beginPath();
     g.roundRect(112, 96, 236, 308, 40);
-  });
+  };
+  horizon(g, f, cx, cy, 6.4, inside, { reach: 112 });
   bankScale(g, f, cx, cy, 134);
   director(g, sim, cx, cy, 6.4);
   g.fillStyle = '#000';
@@ -328,7 +342,10 @@ export function pfdAirbus(g: CanvasRenderingContext2D, sim: Sim) {
   const tr = clamp(((ap.trend ?? 0) * 10) / KT, -40, 40);
   if (Math.abs(tr) > 2) {
     g.strokeStyle = C.yellow;
-    line(g, 88, cy, 88, cy - tr * 3.4);
+    const e = cy - tr * 3.4,
+      b = Math.sign(tr) * 8;
+    line(g, 88, cy, 88, e);
+    line(g, 83, e + b, 88, e, 93, e + b);
   }
   g.restore();
   g.strokeStyle = C.yellow;
@@ -451,6 +468,12 @@ export function pfdAirbus(g: CanvasRenderingContext2D, sim: Sim) {
   g.lineWidth = 1.5;
   for (const x of [108, 206, 300, 392]) line(g, x, 6, x, 70);
   text(g, m.thr.split(' ').pop(), 56, 20, m.thr.startsWith('MAN') ? C.white : C.green, 18);
+  fresh(g, sim, [
+    [m.thr.split(' ').pop(), 56, 92],
+    [f.onGround ? '' : m.vert, 157, 86],
+    [f.onGround ? '' : m.lat, 253, 84],
+    [m.ap, 452, 76],
+  ]);
   if (f.onGround ? false : ap.fd || ap.on) {
     text(g, m.vert, 157, 20, C.green, 18);
     text(g, m.lat, 253, 20, C.green, 18);
@@ -949,6 +972,7 @@ export function navigation(g, sim, w = 512, h = 512, { arc = sim.sys.ndMode !== 
     const e = (d / Math.max(60, f.gs / KT)) * 60 + sim.minuteOfDay;
     text(g, `${pad(((e / 60) | 0) % 24, 2)}:${pad((e % 60) | 0, 2)}`, w - 12, 80, C.green, 16, 'right');
   }
+  if (ap.ils && (ap.appr || ap.gs || ap.loc)) text(g, `ILS ${ap.ils.name}`, cx + 24, 18, C.green, 16);
   text(g, `${sys.range} NM`, w - 12, h - 16, C.cyan, 14, 'right');
   if (sys.terr) text(g, 'TERR ON ND', w - 12, h - 36, C.cyan, 14, 'right');
   if (sys.wxr) text(g, 'WXR', w - 12, h - 56, C.green, 14, 'right');
@@ -1054,16 +1078,26 @@ export function ewd(g, sim) {
       y += 18;
     }
   }
-  const m = sys.memos();
-  if (!sys.alerts.length && f.onGround && f.engines.every((e) => e.run) && f.gs < 40 * KT) {
-    const c = f.controls;
-    for (const [t, ok, todo] of [
-      ['T.O AUTO BRK', c.auto === 3, 'MAX'],
-      ['    SIGNS', sys.belts, 'ON'],
-      ['    SPLRS', c.armed, 'ARM'],
-      ['    FLAPS', c.flaps > 0, 'T.O'],
-      ['    T.O CONFIG', true, 'NORMAL'],
-    ]) {
+  const m = sys.memos(),
+    landing = !f.onGround && f.agl < 2000 * FT && (f.controls.gear || sim.ap.appr) && f.v[1] < 2;
+  if (!sys.alerts.length && (landing || (f.onGround && f.engines.every((e) => e.run) && f.gs < 40 * KT))) {
+    const c = f.controls,
+      full = T.flapName.length - 1;
+    for (const [t, ok, todo] of (landing
+      ? [
+          ['LDG LDG GEAR', f.gear > 0.95, 'DN'],
+          ['    SIGNS', sys.belts, 'ON'],
+          ['    CABIN', true, 'READY'],
+          ['    SPLRS', c.armed, 'ARM'],
+          ['    FLAPS', c.flaps >= full - 1, c.flaps === full - 1 ? 'CONF 3' : 'FULL'],
+        ]
+      : [
+          ['T.O AUTO BRK', c.auto === 3, 'MAX'],
+          ['    SIGNS', sys.belts, 'ON'],
+          ['    SPLRS', c.armed, 'ARM'],
+          ['    FLAPS', c.flaps > 0, 'T.O'],
+          ['    T.O CONFIG', true, 'NORMAL'],
+        ]) as [string, boolean, string][]) {
       text(g, t, 14, y, C.green, 15, 'left');
       text(g, ok ? todo : '...' + todo, 320, y, ok ? C.green : C.cyan, 15, 'right');
       y += 21;
