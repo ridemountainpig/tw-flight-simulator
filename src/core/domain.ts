@@ -259,6 +259,18 @@ export type Livery = [name: string, colour: Vec | null];
 // ---------- a flight ----------
 export type StartPlace = 'stand' | 'runway' | 'final' | 'ils' | 'air' | 'cruise';
 /** What the start screen, a lesson, a challenge or a job asks the simulator to set up. */
+/** What a flight takes along from one map to another, besides the usual choices. */
+export interface Crossing {
+  from: string;
+  /** Cruising level, metres. */ level: number;
+  /** Minutes flown so far, with the part that is left out. */ min: number;
+  /** Metres left out, and fuel burnt on them, kg. */ skip: number;
+  burn: number;
+  squawk: string;
+  /** Whether the state of this aircraft is kept, its minutes before this flight, and the wear of its brakes. */ keep: boolean;
+  base: number;
+  worn: number;
+}
 export interface FlightOptions {
   type: string;
   livery?: number;
@@ -287,6 +299,7 @@ export interface FlightOptions {
   job?: any;
   home?: boolean;
   /** Waypoints chosen by the player. */ via?: { x: number; z: number; n?: number }[];
+  /** Set on a flight that comes in from another map. */ cross?: Crossing;
   /** Set while the flight goes on from where this aircraft was left. */
   kept?: string;
 }

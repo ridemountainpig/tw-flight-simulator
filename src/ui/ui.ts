@@ -7,7 +7,7 @@ import * as instrumentsMap from '../cockpit/instruments-map';
 import { VIEWS, quick } from '../render/cameras';
 import { RACES, PHOTOS, clock } from '../play/events';
 import { hangar } from '../play/hangar';
-import { CHALLENGES, LESSONS, LICENCES, licence, jobs, save, logbook } from '../play/play';
+import { CHALLENGES, LESSONS, LICENCES, licence, jobs, save, logbook, openMap } from '../play/play';
 import { faults } from '../play/faults';
 import { PLACES } from '../core/places';
 import { rotate } from '../flight/physics';
@@ -16,14 +16,14 @@ import { COURSES, phrase } from '../play/tutor';
 import { crashText } from './advice';
 import { airlineOf } from '../world/airlines';
 import { index, viewKey } from './names';
-import { readMarks } from '../flight/waypoints';
+import { readMarks, reaches } from '../flight/waypoints';
 import type { AircraftType, FlightOptions, Vec } from '../core/domain';
 import type { Sim } from '../main';
 import type { Mission } from '../play/events';
 import { COMMA, GUIDE, LANG, LOCALE, label, tr } from '../core/lang';
 import { filled, slide } from './controls';
 import { pick, picking, close as unpick, type Choice } from './pick';
-import { CHOICES, REGION, own } from '../core/region';
+import { CHOICES, OVERSEAS, REGION, overseas, own } from '../core/region';
 const $ = (id: string): any => document.getElementById(id),
   hyp = Math.hypot,
   esc = (t: string) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
@@ -31,6 +31,17 @@ const $ = (id: string): any => document.getElementById(id),
   num = (n: number) => Math.round(n).toLocaleString('en-US');
 /** The airport where an aircraft of this type is based, when that is on this map. */
 const baseOf = (type: string) => AIRPORTS.find((a) => a.icao === TYPES[type].home)?.icao;
+/** The airports on other maps that this aircraft can fly to. */
+const abroad = (type: string, from: string) => {
+  const a = AIRPORTS.find((q) => q.icao === from);
+  return OVERSEAS.filter((p) => reaches(TYPES[type], hyp(p.x - a.x, p.z - a.z)));
+};
+/** Where to fly to: nowhere, the other airports here, then those on other maps. */
+const goals = (type: string, from: string, ports: Choice[]): Choice[] => [
+  ['', tr('本場飛行')],
+  ...ports.filter((q) => q[0] !== from),
+  ...abroad(type, from).map((p) => [p.icao, `${p.region.land}${LANG === 'en' ? ', ' : ' '}${p.short}`, p.iata] as Choice),
+];
 const TABS = [
   ['free', tr('自由飛行')],
   ['challenge', tr('降落挑戰')],
@@ -633,7 +644,7 @@ export class UI {
     const o = this.o,
       T = TYPES[o.type],
       A = AIRPORTS.find((a) => a.icao === o.from),
-      B = AIRPORTS.find((a) => a.icao === o.to),
+      B = AIRPORTS.find((a) => a.icao === o.to) ?? overseas(o.to),
       H = $('hero'),
       arrive = o.start === 'final' || o.start === 'ils',
       was = document.activeElement as HTMLElement,
@@ -646,13 +657,13 @@ export class UI {
         `<label class="cell ${k}"><small>${name}<span class="n">${code}</span></small>${pick({ k, note: false, label: name }, list, v)}</label>`,
       ports = AIRPORTS.map((a) => [a.icao, a.short, a.iata] as Choice);
     H.innerHTML =
-      (arrive
+      (arrive || overseas(o.to)
         ? ''
         : tr`<button class="plan" data-ui="plan">${ICON.way}<span>${o.via?.length ? tr`${o.via.length} 個航點` : tr('規劃航點')}</span></button>`) +
       this.left() +
       tr`<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
       <div class="paint" role="group" aria-label="塗裝">${LIVERIES[T.id].map((l, i) => `<button data-ui="livery" data-v="${i}" ${press(i === o.livery)} aria-label="${l[0]}" title="${l[0]}"><i style="background:${dye(T, i)}"></i></button>`).join('')}</div></div>
-      ${port('from', arrive ? tr('降落機場') : tr('起飛機場'), A.iata, ports, o.from)}${arrive ? '' : `<button class="swap" data-ui="swap" data-v="" aria-label="${tr('對調起飛與目的地')}" title="${tr('對調')}" ${B ? '' : 'disabled'}>${ICON.swap}</button>${port('to', tr('目的地'), B?.iata ?? '', [['', tr('本場飛行')], ...ports.filter((q) => q[0] !== o.from)], o.to ?? '')}`}
+      ${port('from', arrive ? tr('降落機場') : tr('起飛機場'), A.iata, ports, o.from)}${arrive ? '' : `<button class="swap" data-ui="swap" data-v="" aria-label="${tr('對調起飛與目的地')}" title="${tr('對調')}" ${B ? '' : 'disabled'}>${ICON.swap}</button>${port('to', tr('目的地'), B?.iata ?? '', goals(o.type, o.from, ports), o.to ?? '')}`}
       <div class="modes" role="group" aria-label="從哪裡開始">${MODES.map((q) => `<button data-ui="from" data-v="${q[0]}" ${press(q[0] === o.start)}>${q[1]}</button>`).join('')}</div>
       <div class="more"><button data-ui="form" data-v="sky">${ICON.sky}<span>${hm(o.hour)} ${WEATHER[o.weather][0]}</span></button><button data-ui="form" data-v="" title="設定" aria-label="設定">${ICON.dials}<span>設定</span></button></div>
       <button class="main" data-ui="start" data-v="">${arrive ? tr('開始進場') : tr('起飛')}</button></div>`;
@@ -666,7 +677,7 @@ export class UI {
       h = m.clientHeight;
     this.sim.cams.side = w ? m.getBoundingClientRect().right / innerWidth : 0;
     if (!w || !h) return;
-    const { x, z, rx, rz } = REGION.chart,
+    const { x, z, rx, rz } = this.span(REGION.chart),
       half = Math.max(rx, (rz * w) / h),
       tall = (half * h) / w;
     this.satellite(m, x, z, half);
@@ -677,6 +688,15 @@ export class UI {
       if (at) ($('islePins').querySelector(`[data-v="${at}"]`) as HTMLElement)?.focus({ preventScroll: true });
     }
   }
+  /** A chart widened to hold the destination too, when that is on another map. */
+  span(c: { x: number; z: number; rx: number; rz: number }) {
+    const o = this.o,
+      far = o.start === 'final' || o.start === 'ils' ? null : overseas(o.to);
+    if (!far) return c;
+    instrumentsMap.askWide();
+    const a = AIRPORTS.find((q) => q.icao === o.from) ?? c;
+    return { x: (a.x + far.x) / 2, z: (a.z + far.z) / 2, rx: Math.abs(a.x - far.x) * 0.62, rz: Math.abs(a.z - far.z) * 0.68 };
+  }
   /** The airports, and the chosen route with an aircraft on it, for a chart around (x, z) that reaches rx and rz metres to its sides. */
   route(x: number, z: number, rx: number, rz: number) {
     const o = this.o,
@@ -686,8 +706,9 @@ export class UI {
       },
       a = at(o.from),
       arrive = o.start === 'final' || o.start === 'ils',
-      b = arrive ? null : at(o.to),
-      via = arrive ? [] : (o.via ?? []).map((p) => [p.x - x, p.z - z]);
+      far = arrive ? null : overseas(o.to),
+      b = arrive ? null : far ? [far.x - x, far.z - z] : at(o.to),
+      via = arrive || far ? [] : (o.via ?? []).map((p) => [p.x - x, p.z - z]);
     let line = '';
     if (via.length)
       line = `<svg class="way" viewBox="${-rx} ${-rz} ${rx * 2} ${rz * 2}" preserveAspectRatio="none" aria-hidden="true"><path d="M${[a, ...via, b ?? a].join('L')}"/>${via.map((p) => `<path class="stop" d="M${p}h1"/>`).join('')}</svg>`;
@@ -698,10 +719,15 @@ export class UI {
     }
     return (
       line +
-      AIRPORTS.map(
-        (q) =>
-          tr`<button class="pin${q.icao === 'RCQC' ? ' over' : !['RCTP', 'RJAA'].includes(q.icao) && q.x > 40000 ? ' east' : ''}" data-ui="pin" data-v="${q.icao}" ${press(q.icao === o.from || (b && q.icao === o.to))} title="飛往${q.name}" style="left:${50 + ((q.x - x) / rx) * 50}%;top:${50 + ((q.z - z) / rz) * 50}%"><i></i><span>${q.short}</span></button>`,
-      ).join('')
+      (far ? AIRPORTS.filter((q) => q.icao === o.from) : AIRPORTS)
+        .map(
+          (q) =>
+            tr`<button class="pin${q.icao === 'RCQC' ? ' over' : (far ? q.x < far.x : !['RCTP', 'RJAA'].includes(q.icao) && q.x > 40000) ? ' east' : ''}" data-ui="pin" data-v="${q.icao}" ${press(q.icao === o.from || (b && q.icao === o.to))} title="飛往${q.name}" style="left:${50 + ((q.x - x) / rx) * 50}%;top:${50 + ((q.z - z) / rz) * 50}%"><i></i><span>${q.short}</span></button>`,
+        )
+        .join('') +
+      (far
+        ? `<button class="pin${far.x > a[0] + x ? '' : ' east'}" data-ui="pin" data-v="${far.icao}" ${press(true)} style="left:${50 + (b[0] / rx) * 50}%;top:${50 + (b[1] / rz) * 50}%"><i></i><span>${far.short}</span></button>`
+        : '')
     );
   }
   /** Every aircraft, with its picture. */
@@ -774,10 +800,10 @@ export class UI {
       y = P.scrollTop,
       arrive = o.start === 'final' || o.start === 'ils';
     P.innerHTML = tr`<header class="bar"><h2>飛行設定</h2>${btn(tr('完成'), 'form', '', 'class="main"')}</header>
-      <div class="ends">${sel('from', arrive ? tr('降落機場') : tr('起飛機場'), ports, o.from)}<button class="swap" data-ui="swap" aria-label="對調起飛與目的地" title="對調" ${o.to ? '' : 'disabled'}>${ICON.swap}</button>${sel('to', tr('目的地'), [['', tr('本場飛行')], ...ports.filter((p) => p[0] !== o.from)], o.to)}</div>
-      <div class="sea"><canvas id="map"></canvas>${this.route(0, 2000, 163000, 163000)}</div>
+      <div class="ends">${sel('from', arrive ? tr('降落機場') : tr('起飛機場'), ports, o.from)}<button class="swap" data-ui="swap" aria-label="對調起飛與目的地" title="對調" ${o.to ? '' : 'disabled'}>${ICON.swap}</button>${sel('to', tr('目的地'), goals(o.type, o.from, ports as Choice[]), o.to)}</div>
+      <div class="sea"><canvas id="map"></canvas>${this.route(...this.square())}</div>
       <div class="two">${o.start === 'stand' ? sel('stand', tr('停機位'), [['', tr('自動')], ...(d?.stands ?? []).map((s) => [s.ref, s.ref])], o.stand) : ''}${sel('runway', arrive ? tr('降落跑道') : tr('起飛跑道'), ends(d), o.runway)}${o.to && !arrive ? sel('arrive', tr('降落跑道'), ends(e), o.arrive) : ''}</div>
-      ${arrive ? '' : tr`<div class="field"><span>航點</span><div class="row">${btn(o.via?.length ? tr`規劃航點（${o.via.length}）` : tr('規劃航點'), 'plan')}</div></div>`}
+      ${arrive || overseas(o.to) ? '' : tr`<div class="field"><span>航點</span><div class="row">${btn(o.via?.length ? tr`規劃航點（${o.via.length}）` : tr('規劃航點'), 'plan')}</div></div>`}
       ${o.start === 'stand' ? tr`<div class="field"><span>飛機狀態</span><div class="row">${btn(T.small || T.remote ? tr('已經發動') : tr('準備好後推'), 'state', 'ready', press(o.state !== 'cold'))}${btn(tr('冷艙，從頭啟動'), 'state', 'cold', press(o.state === 'cold'))}</div></div>` : ''}
       <h3 id="skyAt">天氣</h3><div class="row">${SKIES.map((i) => btn(WEATHER[i][0], 'sky', i as any, press(i === o.weather))).join('')}</div>
       <div class="two">${range('hour', tr('當地時間'), o.hour, 0, 23.75, 0.25, hm(o.hour))}${range('wind', tr('風速'), o.wind, 0, 40, 1, tr`${o.wind} 節`)}${range('from_', tr('風向'), o.from_, 0, 350, 10, `${String(o.from_).padStart(3, '0')}°`)}${range('gust', tr('陣風'), o.gust, 0, 20, 1, tr`+${o.gust} 節`)}</div>
@@ -792,7 +818,13 @@ export class UI {
   }
   drawMap() {
     const m = $('map');
-    if (m?.clientWidth) this.satellite(m, 0, 2000, 163000);
+    if (m?.clientWidth) this.satellite(m, ...(this.square().slice(0, 3) as [number, number, number]));
+  }
+  /** The square chart of the flight settings: middle, and how far it reaches. */
+  square(): [number, number, number, number] {
+    const q = this.span({ x: 0, z: 2000, rx: 163000, rz: 163000 }),
+      r = Math.max(q.rx, q.rz);
+    return [q.x, q.z, r, r];
   }
   /** Draws the satellite pictures that are loaded. Only draws again when there is something new to show. */
   satellite(m: HTMLCanvasElement, x: number, z: number, half: number) {
@@ -800,7 +832,14 @@ export class UI {
       W = Math.round(m.clientWidth * dpr),
       H = Math.round(m.clientHeight * dpr),
       T = this.sim.terrain,
-      key = [W, H, [...T.tiles.values()].filter((t) => t.ready && t.map && t.l <= 2).length].join();
+      key = [
+        W,
+        H,
+        Math.round(x),
+        Math.round(half),
+        instrumentsMap.wideReady(),
+        [...T.tiles.values()].filter((t) => t.ready && t.map && t.l <= 2).length,
+      ].join();
     if (m.dataset.key === key) return;
     m.dataset.key = key;
     m.width = W;
@@ -1186,7 +1225,7 @@ export class UI {
     else if (this.sim.job && !crashed) h += tr('<p>任務還沒完成：請確認已飛越所有景點，並停在目的地機場。</p>');
     this.sheet(
       h +
-        `<div class="row">${crashed && s.lesson && s.tutor.checkpoint() ? btn(tr('從這一段再試一次'), 'tutorAgain', '', 'class="main"') + btn(tr('整堂重來'), 'again') : crashed && !s.challenge && !s.mission && s.airport && !s.lesson ? btn(tr('從降落前再試'), 'retry', 'final', 'class="main"') + btn(tr('從跑道再試'), 'retry', 'runway') + btn(tr('整趟重飛'), 'again') : btn(tr('再飛一次'), 'again', '', 'class="main"')}${s.replay.f.length > 50 ? btn(tr('看重播'), 'film') : ''}${crashed ? '' : btn(tr('繼續'), 'resume')}${btn(tr('回主選單'), 'home')}</div>`,
+        `<div class="row">${crashed && s.lesson && s.tutor.checkpoint() ? btn(tr('從這一段再試一次'), 'tutorAgain', '', 'class="main"') + btn(tr('整堂重來'), 'again') : crashed && !s.challenge && !s.mission && s.airport && !s.lesson ? (s.abroad ? '' : btn(tr('從降落前再試'), 'retry', 'final', 'class="main"')) + btn(tr('從跑道再試'), 'retry', 'runway') + btn(tr('整趟重飛'), 'again') : btn(tr('再飛一次'), 'again', '', 'class="main"')}${s.replay.f.length > 50 ? btn(tr('看重播'), 'film') : ''}${crashed ? '' : btn(tr('繼續'), 'resume')}${btn(tr('回主選單'), 'home')}</div>`,
     );
   }
 
@@ -1321,7 +1360,7 @@ export class UI {
       }<h3>記錄</h3><div class="row">${btn(tr('拍照模式'), 'photo')}${btn(tr('看重播'), 'film', '', s.replay.f.length > 50 ? '' : 'disabled')}</div>`;
     }
     if (k === 'travel')
-      h = tr`<p><small>直接跳到飛行的某一段，油量不變。</small></p><div class="stack">${[['runway', tr`${s.dep?.name ?? ''} 跑道頭，準備起飛`], ...(s.plan?.points.length > 2 ? [['cruise', tr('巡航高度')]] : []), ['approach', tr`${codes((s.arr ?? s.dep).airport)} ${(s.arr ?? s.dep).name} 跑道，攔截 ILS 前`], ['final', tr('降落前最後階段')]].map(([v, n]) => btn(n, 'travel', v)).join('')}</div>`;
+      h = tr`<p><small>直接跳到飛行的某一段，油量不變。</small></p><div class="stack">${[['runway', tr`${s.dep?.name ?? ''} 跑道頭，準備起飛`], ...(s.abroad ? [['sea', tr`${s.abroad.short}近海，準備下降（會扣掉途中的油量）`]] : [...(s.plan?.points.length > 2 ? [['cruise', tr('巡航高度')]] : []), ['approach', tr`${codes((s.arr ?? s.dep).airport)} ${(s.arr ?? s.dep).name} 跑道，攔截 ILS 前`], ['final', tr('降落前最後階段')]])].map(([v, n]) => btn(n, 'travel', v)).join('')}</div>`;
     if (k === 'crew')
       h = tr`<div class="stack">${s.pilot.full ? btn(tr('我來飛'), 'auto', 0 as any, 'class="main"') : btn(tr('自動飛完這一趟'), 'auto', 1 as any, `class="main" ${s.flyable ? '' : 'disabled'}`)}</div><p style="margin-top:8px"><small>自動操作會做檢查表、後推、滑行、起飛、沿航路飛、降落，再滑到停機位。你一動操縱桿就會交還給你。</small></p>${toggle(tr('自動駕駛時協助'), 'opt', 'copilot', s.set.copilot, tr('沿航路飛時代為調高度、收放襟翼與起落架'))}${toggle(tr('負責塔台通話'), 'opt', 'radio', s.set.radio)}${T.heli ? toggle(tr('穩定系統'), 'opt', 'easy', s.set.easy, tr('放開桿子會自己停在空中並保持高度。關掉就要全程手動平衡，非常難')) : toggle(tr('輔助配平'), 'opt', 'easy', s.set.easy, tr('放開操縱桿時，傳統操縱盤的飛機也會保持姿態'))}${toggle(tr('滑行箭頭'), 'opt', 'guide', s.set.guide)}`;
     if (k === 'fail') {
@@ -1424,7 +1463,7 @@ export class UI {
         const o = [...D.entries()].find(([q]) => q !== e.pointerId)[1],
           a = hyp(d[0] - o[0], d[1] - o[1]),
           b = hyp(e.clientX - o[0], e.clientY - o[1]);
-        this.m.r = clamp((this.m.r * a) / Math.max(b, 10), 500, 260000);
+        this.m.r = clamp((this.m.r * a) / Math.max(b, 10), 500, this.sim.abroad ? 1500000 : 260000);
       } else {
         this.m.x -= (e.clientX - d[0]) * k;
         this.m.z -= (e.clientY - d[1]) * k;
@@ -1435,7 +1474,7 @@ export class UI {
     c.onpointerup = c.onpointercancel = (e) => D.delete(e.pointerId);
     c.onwheel = (e) => {
       e.preventDefault();
-      this.m.r = clamp(this.m.r * Math.exp(e.deltaY * 0.0014), 500, 260000);
+      this.m.r = clamp(this.m.r * Math.exp(e.deltaY * 0.0014), 500, this.sim.abroad ? 1500000 : 260000);
       this.chart();
     };
     this.chart();
@@ -1450,9 +1489,9 @@ export class UI {
       g.strokeStyle = '#ffcf1a';
       g.lineWidth = 3;
       g.beginPath();
-      g.moveTo(c.width / 2 - 14, c.height / 2);
+      g.openMap(c.width / 2 - 14, c.height / 2);
       g.lineTo(c.width / 2 + 14, c.height / 2);
-      g.moveTo(c.width / 2, c.height / 2 - 14);
+      g.openMap(c.width / 2, c.height / 2 - 14);
       g.lineTo(c.width / 2, c.height / 2 + 14);
       g.stroke();
     }
@@ -1506,11 +1545,31 @@ export class UI {
             ...o,
             fuel: o.kept && o.kept === this.mark() ? hangar.get(o.type, o.livery)?.fuel : undefined,
             to: arrive ? null /* the airport shown is where it lands */ : o.to || null,
+            via: overseas(o.to) ? [] : o.via,
             state: o.start === 'stand' ? o.state : 'ready',
           });
-      return !arrive && o.via?.length ? s.planner.menu(go) : go();
+      return !arrive && o.via?.length && !overseas(o.to) ? s.planner.menu(go) : go();
     }
     if (a === 'swap') {
+      const there = overseas(o.to);
+      if (there) {
+        // the other airport is on its own map: the same flight back starts there
+        const key = own('last', there.region.id);
+        save.set(own('last'), { ...o });
+        save.set(key, {
+          ...save.get(key, {}),
+          ...o,
+          from: o.to,
+          to: o.from,
+          via: [],
+          runway: '',
+          arrive: '',
+          stand: '',
+          home: false,
+          kept: '',
+        });
+        return openMap(there.region.id);
+      }
       if (o.to) {
         [o.from, o.to] = [o.to, o.from];
         o.via = [...(o.via ?? [])].reverse();
@@ -1545,6 +1604,10 @@ export class UI {
         o.runway = o.arrive = '';
         if (o.to === o.from) o.to = REGION.away;
       }
+    }
+    if (a === 'type' && overseas(o.to) && !abroad(o.type, o.from).some((p) => p.icao === o.to)) {
+      o.to = [REGION.away, REGION.home].find((i) => i !== o.from);
+      o.arrive = '';
     }
     if (a === 'livery') o.livery = +v;
     if (a === 'traffic') o.traffic = !o.traffic;
@@ -1808,7 +1871,7 @@ export class UI {
     }
     if (a === 'cmd') s.do(v);
     if (a === 'zoom') {
-      this.m.r = clamp(this.m.r * ((v as any) > 0 ? 1.6 : 0.625), 500, 260000);
+      this.m.r = clamp(this.m.r * ((v as any) > 0 ? 1.6 : 0.625), 500, this.sim.abroad ? 1500000 : 260000);
       return this.chart();
     }
     if (a === 'centre') {
@@ -2012,14 +2075,7 @@ export class UI {
     }
     if ((i as any).id === 'region') {
       save.set(own('last'), { ...o });
-      save.set('region', (i as any).value);
-      // An address that names a region would bring that one back.
-      const to = new URL(location.href);
-      to.searchParams.delete('map');
-      if (save.get('region') !== (i as any).value) to.searchParams.set('map', (i as any).value);
-      if (to.href === location.href) location.reload();
-      else location.replace(to);
-      return;
+      return openMap((i as any).value);
     }
     if ((i as any).id === 'lists') {
       this.checked = +(i as any).value;

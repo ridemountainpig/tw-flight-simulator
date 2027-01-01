@@ -31,7 +31,7 @@ import { FRAMES } from '../aircraft/airframe-data';
 import type { AircraftType, AirportData, AirportInfo, Frame, Stand, Vec } from '../core/domain';
 import type { Sim } from '../main';
 import { tr } from '../core/lang';
-import { REGION } from '../core/region';
+import { OVERSEAS, REGION, overseas } from '../core/region';
 
 const YELLOW = '#e3b21c',
   WHITE = '#e8e8e2',
@@ -204,14 +204,18 @@ export const AIRPORTS: AirportInfo[] = REGION.ports.map(({ icao, iata, short, na
   z,
 }));
 /** Both codes of an airport, such as "TPE / RCTP". */
-export const codes = (icao: string): string => AIRPORTS.find((a) => a.icao === icao)?.code ?? icao;
+export const codes = (icao: string): string => {
+  const p = [...AIRPORTS, ...OVERSEAS].find((a) => a.icao === icao);
+  return p ? `${p.iata} / ${icao}` : icao;
+};
 const files = new Map<string, Promise<AirportData>>();
 export const airportData = (icao: string): Promise<AirportData> => {
   if (!files.has(icao))
     files.set(
       icao,
-      getJson(`${REGION.files}${icao}.json`)
+      getJson(`${overseas(icao)?.region.files ?? REGION.files}${icao}.json`)
         .then(prepare)
+        .then(moved)
         .catch((e) => {
           files.delete(icao);
           throw e;
@@ -220,10 +224,20 @@ export const airportData = (icao: string): Promise<AirportData> => {
   return files.get(icao);
 };
 
+/** An airport on another map is only flown towards: its runway ends are put where they are seen from here, and the rest stays. */
+function moved(d: AirportData): AirportData {
+  const p = overseas(d.icao);
+  if (!p) return d;
+  const [x, z] = p.shift;
+  d.c = [d.c[0] + x, d.c[1] + z];
+  for (const e of d.ends) Object.assign(e, { x: e.x + x, z: e.z + z, f: { ...e.f, x: e.f.x + x, z: e.f.z + z } });
+  return d;
+}
 /** Runway ends, stands and the taxi graph, in world metres. */
 function prepare(d: AirportData): AirportData {
-  d.english = REGION.ports.find((p) => p.icao === d.icao).radio;
-  d.short = AIRPORTS.find((a) => a.icao === d.icao).short;
+  const port = [...REGION.ports, ...OVERSEAS].find((p) => p.icao === d.icao);
+  d.english = port.radio;
+  d.short = port.short;
   d.ends = [];
   const rnd = random(hashText(d.icao));
   for (const r of d.runways) {

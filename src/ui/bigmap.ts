@@ -114,7 +114,7 @@ export class BigMap {
     return Math.min(this.cv.clientWidth, this.cv.clientHeight) / 2 / this.r;
   }
   zoom(k: number) {
-    this.r = clamp(this.r * k, 400, 330000);
+    this.r = clamp(this.r * k, 400, this.sim.abroad ? 1500000 : 330000);
   }
   act(m) {
     if (m === 'in') this.zoom(0.6);
@@ -144,7 +144,7 @@ export class BigMap {
       /* room at the edges for the words, and more at the bottom for the scale */ this.r = clamp(
         Math.max((((b - a) / 2) * m2) / (w - 64), (((d - c) / 2) * m2) / (h - 82)),
         3000,
-        240000,
+        s.abroad ? 1500000 : 240000,
       );
       this.z += 13 / this.scale();
     }
@@ -164,6 +164,7 @@ export class BigMap {
       Z = z + (dx * Math.sin(a) + dy * Math.cos(a)) / k;
     const L = [
       ...AIRPORTS.map((q) => ({ n: `${q.name} ${q.code}`, x: q.x, z: q.z })),
+      ...(s.abroad ? [{ n: s.abroad.name, x: s.abroad.x, z: s.abroad.z }] : []),
       ...(s.plan?.points ?? []).map((q) => ({ n: tr`航點 ${q.name}`, x: q.x, z: q.z })),
       ...(s.traffic?.list ?? []).filter((q) => !q.parked).map((q) => ({ n: tr`其他航機 ${q.callsign ?? ''}`, q, x: q.p[0], z: q.p[2] })),
     ]
@@ -198,7 +199,7 @@ export class BigMap {
     const [x, z] = this.at(),
       k = this.scale(),
       up = this.up ? f.heading : 0;
-    const step = [0.2, 0.5, 1, 2, 5, 10, 20, 50].find((n) => n * NM * k > 46) ?? 50,
+    const step = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].find((n) => n * NM * k > 46) ?? 500,
       L = step * NM * k;
     const put = (X, Z: number) => {
       const a = (X - x) * k,

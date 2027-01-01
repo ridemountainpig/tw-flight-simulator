@@ -50,3 +50,6 @@ export const readMarks = (list: any): Mark[] =>
 /** Fuel for a route of this length, kg, from a mean burn and speed. */
 export const fuelFor = (T: AircraftType, metres: number) =>
   (metres / (T.heli ? 55 : T.prop ? 52 : T.turbo ? 115 : T.mil ? 210 : 180)) * T.burn * (T.heli || T.prop ? 0.8 : 0.65);
+/** Whether an aircraft can be sent to an airport on another map, this many metres away, with a quarter more fuel than it needs. */
+export const reaches = (T: AircraftType, metres: number) =>
+  !T.small && !T.prop && !T.heli && !T.mil && fuelFor(T, metres) * 1.25 <= T.fuelMax;

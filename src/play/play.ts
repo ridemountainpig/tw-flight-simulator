@@ -1,4 +1,5 @@
 // Things to do: landing challenges, lessons, jobs, the preflight walk, replay and the logbook.
+import type { RegionId } from '../core/region';
 import { DEG, KT, FT, NM, clamp, angle } from '../core/core';
 import { AIRPORTS } from '../world/airport';
 import type { Flight } from '../flight/physics';
@@ -22,6 +23,17 @@ export const save = {
     }
   },
 };
+
+/** Opens another map, by loading the page again. */
+export function openMap(id: RegionId) {
+  save.set('region', id);
+  // An address that names a region would bring that one back. It carries the choice where nothing can be kept.
+  const to = new URL(location.href);
+  to.searchParams.delete('map');
+  if (save.get('region') !== id) to.searchParams.set('map', id);
+  if (to.href === location.href) location.reload();
+  else location.replace(to);
+}
 
 // ---------- landing challenges ----------
 export const CHALLENGES = [

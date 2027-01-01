@@ -1,6 +1,7 @@
 // The moving maps.
 
 import { AIRPORTS } from '../world/airport';
+import { REGION } from '../core/region';
 import { clamp } from '../core/core';
 import type { Vec } from '../core/domain';
 import { C } from './instruments';
@@ -8,6 +9,20 @@ import { SANS } from '../core/lang';
 import { ISLES } from '../core/places';
 import type { Terrain } from '../world/terrain';
 
+/** The lands between the maps, for charts that reach beyond this one. Asked for when the first of those is drawn. */
+let wide: HTMLImageElement = null;
+export const wideReady = () => !!wide?.complete && wide.naturalWidth > 0;
+export function askWide() {
+  if (wide) return;
+  wide = new Image();
+  wide.src = `data/wide-${REGION.id}.webp`;
+}
+function beyond(x: number, z: number, r: number) {
+  const a = REGION.mapped[0];
+  if (x - r > a[0] && z - r > a[1] && x + r < a[2] && z + r < a[3]) return false;
+  askWide();
+  return wideReady();
+}
 /** Moving map made of the satellite tiles that are loaded. Used by the light aircraft and the hand-held map. */
 
 export function photoMap(
@@ -42,6 +57,10 @@ export function photoMap(
           Math.abs(t.z0 + t.size / 2 - z) < t.size / 2 + radius * 2.2,
       )
       .sort((a, b) => a.l - b.l);
+  if (beyond(x, z, (radius * Math.hypot(w, h)) / Math.min(w, h))) {
+    const [a, b, c, d] = REGION.wide;
+    g.drawImage(wide, a, b, c - a, d - b);
+  }
   for (const t of all)
     try {
       g.drawImage(t.photo, t.x0, t.z0, t.size + 1 / k, t.size + 1 / k);
@@ -208,8 +227,10 @@ export function chart(
   }
   const air = (sim.traffic?.list ?? []).filter((t) => !t.parked);
   for (const t of air) flat(t.p[0], t.p[2], () => diamond(g, 0, 0, names ? 6 : 5));
-  if (names)
-    for (const a of AIRPORTS)
+  const far = sim.abroad && radius > 60000 ? sim.abroad : null,
+    fields = [...(names ? AIRPORTS : []), ...(far ? [far] : [])];
+  if (fields.length)
+    for (const a of fields)
       flat(a.x, a.z, () => {
         g.strokeStyle = '#fff';
         g.lineWidth = 2;
@@ -233,7 +254,7 @@ export function chart(
   });
   m.end();
   // the words last, over everything: the next point, airports, runway ends, the rest of the route, other aircraft, stands
-  const P = plan?.active ? plan.points.map((p) => tag(p.x, p.z, p.name, '#fff', 12, round(8))) : [],
+  const P = plan?.active && !(far && !names) ? plan.points.map((p) => tag(p.x, p.z, p.name, '#fff', 12, round(8))) : [],
     next: Tag[] = P.length ? P.splice(plan.i, 1) : [];
   hold(f.p[0], f.p[2], 13);
   if (plan?.active) for (const p of plan.points) hold(p.x, p.z, 4);
@@ -244,12 +265,10 @@ export function chart(
     h,
     [
       ...next,
-      ...(names
-        ? AIRPORTS.map((a) => {
-            hold(a.x, a.z, 6);
-            return tag(a.x, a.z, `${a.short} ${a.code}`, '#fff', 13, [...round(10), [0, -26], [0, 26]]);
-          })
-        : []),
+      ...[...fields].reverse().map((a) => {
+        hold(a.x, a.z, 6);
+        return tag(a.x, a.z, `${a.short} ${a.code ?? `${a.iata} / ${a.icao}`}`, '#fff', 13, [...round(10), [0, -26], [0, 26]]);
+      }),
       ...ends,
       ...P,
       ...(calls && radius > 20000

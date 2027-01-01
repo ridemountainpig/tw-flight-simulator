@@ -506,7 +506,8 @@ const RULES = [
     2,
     1,
     (s: Sim, f: Flight) =>
-      !mapped(f.p[0], f.p[2], 8000) && {
+      !mapped(f.p[0], f.p[2], 8000) &&
+      !(s.abroad && !s.dry) && {
         t: tr('快飛出地形範圍了'),
         why: REGION.edge[0],
         fix: REGION.edge[1],
