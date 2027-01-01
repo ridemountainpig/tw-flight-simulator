@@ -26,6 +26,7 @@ import { Keeper } from './play/hangar';
 import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } from './play/play';
 import { PLACES, taipei101, sky85 } from './core/places';
 import { Mission } from './play/events';
+import { Duel } from './play/duel';
 import { UI } from './ui/ui';
 import { Hud } from './ui/hud';
 import { BigMap } from './ui/bigmap';
@@ -871,7 +872,7 @@ export class Sim {
         this.ap.armedThr = !T.small;
         this.ap.sel.hdg = this.dep.h;
       } else if (o.start === 'air' && o.event) {
-        this.mission = new Mission(this, o.event);
+        this.mission = o.event.kind === 'duel' ? new Duel(this, o.event) : new Mission(this, o.event);
         await this.mission.prepare((r: number, k: number) => this.ui.loading(tr('載入地形'), (r + k) / 4));
         this.ap.sel = { spd: f.ias, hdg: f.heading, alt: f.altitude, vs: 0 };
         this.atc.state = 'enroute';
@@ -1868,6 +1869,10 @@ export class Sim {
         return;
       }
       if ((e.target as any).closest?.('button') && (e.code === 'Space' || e.code === 'Enter')) return;
+      if (this.mission instanceof Duel && !(e.target as any).closest?.('button') && !e.repeat && !e.ctrlKey && this.mission.key(e.code)) {
+        e.preventDefault();
+        return;
+      }
       if (e.code === 'KeyV' && this.f.type.heli) {
         if (!e.repeat) this.do('hover');
         this.ui.sync();

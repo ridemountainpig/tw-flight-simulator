@@ -1,5 +1,6 @@
 // The moving maps.
 
+import { contacts } from '../world/traffic';
 import { AIRPORTS } from '../world/airport';
 import { clamp } from '../core/core';
 import type { Vec } from '../core/domain';
@@ -206,7 +207,7 @@ export function chart(
       }),
     );
   }
-  const air = (sim.traffic?.list ?? []).filter((t) => !t.parked);
+  const air = contacts(sim).filter((t) => !t.parked);
   for (const t of air) flat(t.p[0], t.p[2], () => diamond(g, 0, 0, names ? 6 : 5));
   if (names)
     for (const a of AIRPORTS)
