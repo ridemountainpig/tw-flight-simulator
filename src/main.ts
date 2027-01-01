@@ -1222,10 +1222,19 @@ export class Sim {
       await this.terrain.settle(x, y, z);
       f.flap = 0;
       const rho = Math.pow(1 - 2.2558e-5 * y, 5.2559) * 1.04;
-      f.place([x, y, z], h, (T.prop || T.heli ? 55 : T.turbo ? 200 * KT : (y > 3048 ? 285 : 245) * KT) / Math.sqrt(rho), 0, {
-        gear: false,
-        throttle: 0.6,
-      });
+      f.place(
+        [x, y, z],
+        h,
+        Math.min(
+          (T.prop || T.heli ? 55 : T.turbo ? 200 * KT : (y > 3048 ? 285 : 245) * KT) / Math.sqrt(rho),
+          /* not faster than it cruises */ T.cruise * 295,
+        ),
+        0,
+        {
+          gear: false,
+          throttle: 0.6,
+        },
+      );
       P.i = Math.max(0, i);
       P.from2 = P.i;
       P.origin = [x, z];
