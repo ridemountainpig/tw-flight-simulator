@@ -207,7 +207,11 @@ export class Plan {
           ) /* once round from the same runway: the whole circuit goes to the side with the lower ground */,
         a = wall(s),
         b = wall(-s);
-      if (a > alt(19000 * k) + 100 && b < a) s = -s;
+      /* 360 m: the room the base leg keeps over the ground, and the 60 m by which final begins below the slope */ if (
+        a + 360 > alt(19000 * k) &&
+        b < a - 150
+      )
+        s = -s;
       if (
         behind < 4000 * k ||
         (here && behind < 14000 * k && Math.abs((start[0] - arr.x) * Math.cos(arr.h) + (start[1] - arr.z) * Math.sin(arr.h)) < 6000 * k)
@@ -529,6 +533,11 @@ export function copilot(sim: Sim, dt: number) {
     const b = ap.beam;
     if (['IF', 'FAF', 'RW'].includes((plan.next as any).kind)) {
       if (ap.lat !== 'LOC') ap.loc = true;
+      /* a heading left over from an earlier step could run beside the runway for ever: the AI pilot turns it towards the centre line */
+      if (ap.lat === 'HDG' && sim.pilot.full) {
+        const q = Autopilot.beam(f, plan.arr);
+        ap.sel.hdg = plan.arr.h - clamp(Math.atan(q.side / clamp((330 - q.along) * 0.35, 500, 3500)) * 1.5, -40 * DEG, 40 * DEG);
+      }
       if (ap.vert !== 'GS' && ap.vert !== 'FLARE' && ap.vert !== 'ROLL') ap.gs = true;
     }
     const d = b ? b.dist : 1e9,

@@ -409,7 +409,7 @@
 "快速鍵 J，滾輪拉近會顯示更多":"Shortcut J. Zoom in with the wheel to see more",
 "聲音測試":"Sound test",
 "畫質":"Graphics",
-"自動會依照每秒張數調整解析度，目前 {10}%，每秒約 {11} 張。":"Automatic adjusts the resolution to the frame rate. Now {10}%, about {11} frames per second.",
+"自動會依照每秒張數調整解析度，目前 {11}%，每秒約 {12} 張。":"Automatic adjusts the resolution to the frame rate. Now {11}%, about {12} frames per second.",
 "飛行資訊":"Flight data",
 "畫面上方、左邊和右邊的速度、高度、地圖與飛機狀態":"Speed, altitude, map and aircraft state around the edges of the screen",
 "按鈕名稱":"Control names",
