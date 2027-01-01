@@ -791,12 +791,18 @@ export class Airport {
       return s;
     };
     this.roadsBy = by;
+    const widest = d.icao.startsWith('RJ') ? 5 : 10; // in Japan the map tells car park lanes from the narrow carriageways beside them
     for (const s of seg) {
-      if (s.l < 16 || s.w > 10) continue;
+      if (s.l < 16 || s.w > widest) continue;
       const m = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
       let ok = false;
       for (const q of by(...(m as [any, any])))
-        if (q !== s && (q as any).l > 14 && (q as any).w <= 10 && Math.abs((q as any).d[0] * s.d[0] + (q as any).d[1] * s.d[1]) > 0.985) {
+        if (
+          q !== s &&
+          (q as any).l > 14 &&
+          (q as any).w <= widest &&
+          Math.abs((q as any).d[0] * s.d[0] + (q as any).d[1] * s.d[1]) > 0.985
+        ) {
           const n = nearest(m, (q as any).a, (q as any).b);
           if (n.d > 9 && n.d < 42 && n.t > 0.02 && n.t < 0.98) {
             ok = true;
@@ -952,6 +958,27 @@ export class Airport {
         q.p.map(rel),
         (q.h ?? []).map((h) => h.map(rel)),
       );
+    // The mapped aprons of Haneda and Narita stop short of the terminals: concrete up to the walls and a pavement on the town side.
+    if (d.icao.startsWith('RJ')) {
+      P.use(SLAB, 2);
+      for (const t of d.terminals) {
+        const r = t.slice(1).map(rel);
+        P.poly(r);
+        for (let i = 0; i < r.length; i++) {
+          const a = r[i],
+            b = r[(i + 1) % r.length],
+            [dx, dz, l] = unit(a, b),
+            n = [-dz * 34, dx * 34];
+          if (l < 0.1) continue;
+          P.poly([
+            [a[0] + n[0], a[1] + n[1]],
+            [b[0] + n[0], b[1] + n[1]],
+            [b[0] - n[0], b[1] - n[1]],
+            [a[0] - n[0], a[1] - n[1]],
+          ]).poly(Array.from({ length: 14 }, (_, k) => [a[0] + Math.cos((k / 7) * Math.PI) * 34, a[1] + Math.sin((k / 7) * Math.PI) * 34]));
+        }
+      }
+    }
     // Service road along the head of the stands
     const heads = d.stands.filter((s) => s.jet);
     for (const s of heads) {
@@ -1176,7 +1203,8 @@ export class Airport {
       cells = new Map(),
       halls = [],
       big = d.terminals.map((t: number) => ({ t })),
-      solid = [];
+      solid = [],
+      decks: number[][] = [];
     let tower = d.tower?.p;
     const lots = d.stands.map((q) => this.rel(q.p)),
       ctx = {
@@ -1196,6 +1224,8 @@ export class Airport {
                 ][cars.length % 3]),
           );
         },
+        flat: d.icao.startsWith('RJ'),
+        park: (...a: number[]) => decks.push(a),
         name: (...a) => names.push(a),
       };
     for (const b of d.b ?? []) {
@@ -1204,9 +1234,10 @@ export class Airport {
       const P = new Plot(r);
       if (P.area < 40) continue;
       const key = Math.floor(P.c[0] / 520) + ',' + Math.floor(P.c[1] / 520),
-        C = b.k === 'term' ? new Shape() : (cells.get(key) ?? cells.set(key, new Shape()).get(key));
+        own = b.k === 'term' && !ctx.flat,
+        C = own ? new Shape() : (cells.get(key) ?? cells.set(key, new Shape()).get(key));
       (MAKE[b.k] ?? MAKE.misc)(C, b, P, low(r), ctx);
-      if (b.k === 'term') halls.push(C);
+      if (own) halls.push(C);
       if (b.k !== 'canopy') solid.push(r.map(([x, z]) => [x + d.c[0], z + d.c[1]]));
     }
     d.solid = solid;
@@ -1294,9 +1325,10 @@ export class Airport {
         ink = [],
         max = this.small ? 260 : 2600,
         k = Math.min(0.62, max / Math.max(1, this.bays.length));
-      for (const b of this.bays)
+      const slots = this.bays.map((b) => [b[0], this.y(b[0], b[1]), b[1], Math.atan2(-b[4].d[1] * b[3], -b[4].d[0] * b[3])]);
+      for (const b of this.small ? slots : slots.concat(decks))
         if (rnd() < k) {
-          at_.push(b[0], this.y(b[0], b[1]), b[1], Math.atan2(-b[4].d[1] * b[3], -b[4].d[0] * b[3]) + (rnd() > 0.7 ? Math.PI : 0));
+          at_.push(b[0], b[1], b[2], b[3] + (rnd() > 0.7 ? Math.PI : 0));
           ink.push(
             ...[
               [0.86, 0.86, 0.85, 1],

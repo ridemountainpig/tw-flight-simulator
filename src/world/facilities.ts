@@ -315,7 +315,7 @@ export function walls(B, P: Plot, y, H, bands, { step = 8, ground = 0, skip, cut
             [u0, Math.max(0, lo), u1, Math.max(0, lo), u1, C, u0, A],
           );
         }
-        lo = typeof hi === 'number' ? hi : lo;
+        lo = typeof hi === 'number' ? hi : H ? lo : hi[0]; // under a flat roof every band has its own height
       }
     s0 += e.l;
   }
@@ -417,7 +417,7 @@ export function parapet(B, P, y, eave: number, h: number, look: (string | number
 }
 
 // ---------- terminals ----------
-const G = ['#7b8a92', KIND.glass],
+const CLEAR = ['#7b8a92', KIND.glass],
   RAMP = (c: string) => [c, KIND.ramp];
 /** How each real terminal is put together. e: eaves, roof: shape and rise, wall on the air side, wall on the town side. */
 export const LOOKS = {
@@ -599,10 +599,102 @@ export const LOOKS = {
     block: 1,
   },
 };
+/** Haneda and Narita: each terminal has halls (one look, and a lower one with s behind it for the small halls and satellites) and glazed piers (p). */
+const WHITE_PIER = {
+    e: 12.5,
+    roof: ['flat', 0],
+    wall: ['#e4e6e4', KIND.panel],
+    top: ['#b9bcba', KIND.concrete],
+    cap: ['#f0f1ef', 0],
+    rib: ['#eef0ee', 0, 9],
+    full: 1,
+  },
+  JAPAN = {
+    tt1: {
+      e: 21,
+      roof: ['barrel', 5],
+      over: 3,
+      top: ['#c4cacc', KIND.seam],
+      edge: ['#eceeed', 0],
+      wall: ['#dcdfde', KIND.panel],
+      rib: ['#f0f1f0', 0, 9],
+      full: 1,
+    },
+    tt2: {
+      e: 22,
+      roof: ['barrel', 7],
+      over: 5,
+      top: ['#aebbc2', KIND.seam],
+      edge: ['#e3e8ea', 0],
+      under: ['#cfd4d5', KIND.panel],
+      wall: ['#d3dadd', KIND.panel],
+      glass: ['#6d8ea3', KIND.glass],
+      rib: ['#e6ebed', 0, 7.5],
+      full: 1,
+    },
+    tt3: {
+      e: 21,
+      roof: ['barrel', 9],
+      over: 8,
+      top: ['#e9ebea', KIND.seam],
+      edge: ['#f5f6f5', 0],
+      under: ['#d8c9ae', KIND.panel],
+      wall: ['#e3e4e1', KIND.panel],
+      rib: ['#f2f3f1', 0, 12],
+      col: 14,
+      pillar: ['#eceeec', 0],
+      full: 1,
+    },
+    aa1: {
+      e: 22,
+      roof: ['flat', 0],
+      wall: ['#cfc9bb', KIND.panel],
+      top: ['#aaa89f', KIND.concrete],
+      cap: ['#e2ddd1', 0],
+      rib: ['#dcd6c8', KIND.concrete, 9],
+      full: 1,
+    },
+    aa2: {
+      e: 23,
+      roof: ['barrel', 6],
+      over: 4,
+      top: ['#b4bdc1', KIND.seam],
+      edge: ['#e8ebeb', 0],
+      wall: ['#d5dad9', KIND.panel],
+      glass: ['#6f8d99', KIND.glass],
+      rib: ['#e9ecec', 0, 8],
+      full: 1,
+    },
+    aa3: {
+      e: 12,
+      roof: ['flat', 0],
+      wall: ['#eceeec', KIND.ribbon],
+      air: ['#eceeec', KIND.ribbon],
+      top: ['#b9bcba', KIND.concrete],
+      cap: ['#3b7fae', 0],
+      rib: ['#f4f5f4', 0, 12],
+      full: 1,
+    },
+  };
+Object.assign(LOOKS, JAPAN, {
+  tt1p: WHITE_PIER,
+  tt1s: { ...JAPAN.tt1, e: 16, roof: ['barrel', 4] },
+  tt2p: { ...WHITE_PIER, glass: JAPAN.tt2.glass, rib: ['#e6ebed', 0, 7.5] },
+  tt2s: { ...JAPAN.tt2, e: 17, roof: ['barrel', 4] },
+  tt3p: { ...WHITE_PIER, e: 13.5, top: ['#d3d6d4', KIND.seam] },
+  tt3s: { ...JAPAN.tt3, e: 17, roof: ['barrel', 5], over: 5, col: 0 },
+  aa1p: { ...JAPAN.aa1, e: 12.5 },
+  aa1s: { ...JAPAN.aa1, e: 15 },
+  aa2p: { ...WHITE_PIER, glass: JAPAN.aa2.glass },
+  aa2s: { ...JAPAN.aa2, e: 16, roof: ['barrel', 4] },
+  aa3p: { ...JAPAN.aa3, e: 9.5 },
+  aa3s: { ...JAPAN.aa3, e: 9.5 },
+});
 /** A passenger terminal, by its own builder if it has one, otherwise from its outline and style. */
 export function terminal(B, b, P, y, ctx) {
   if (HALLS[b.s]) return HALLS[b.s](B, b, P, y, ctx);
-  const K = LOOKS[b.s] ?? LOOKS.ss2,
+  const K: any = LOOKS[b.s] ?? LOOKS.ss2,
+    G = K.glass ?? CLEAR,
     H = K.roof[0] === 'flat' ? null : ROOF[K.roof[0]](P, K.roof[1], K.roof[2]),
     cut =
       H && !['cloud', 'hip'].includes(K.roof[0]) ? bends(P, K.roof[0], K.roof[2] ?? { wave: 60, arcs: 24, gables: 30 }[K.roof[0]]) : null,
@@ -706,9 +798,9 @@ export function terminal(B, b, P, y, ctx) {
                 [10.6, G],
                 [[e0], K.wall],
               ]
-            : [[[e0 - (H ? 0 : 1)], e.l > 9 ? (K.air ?? G) : K.wall], ...(H ? [] : [[[e0], K.wall]])]),
+            : [[[e0 - (H ? 0 : 1)], e.l > (K.full ? 2.5 : 9) ? (K.air ?? G) : K.wall], ...(H ? [] : [[[e0], K.wall]])]),
         ];
-      const show = e.l > 26 && !slim;
+      const show = K.full ? e.l > 5 : e.l > 26 && !slim;
       if (K.front && show)
         return [
           [5.2, G],
@@ -763,9 +855,10 @@ export function terminal(B, b, P, y, ctx) {
     parapet(B, P, y, e0, 1.2, K.wall[1] === KIND.ribbon ? [K.wall[0], KIND.panel] : K.wall, K.cap);
   }
   if (!H || ['barrel', 'flat'].includes(K.roof[0])) plant(B, P, y, e0, H, Math.round(P.area), Math.min(26, P.area / (H ? 1500 : 620)), ctx);
-  if (!H && P.area > 5000)
-    for (let u = -P.L / 2 + 20; u < P.L / 2 - 20; u += 26) {
-      const [x, z] = P.at(u, 0);
+  const rows = K.full ? Math.max(1, Math.floor(P.W / 46)) : 1;
+  if (!H && P.area > (K.full ? 1500 : 5000))
+    for (let i = 0; i < rows * Math.ceil((P.L - 40) / 26); i++) {
+      const [x, z] = P.at(-P.L / 2 + 20 + Math.floor(i / rows) * 26, (((i % rows) + 0.5) / rows - 0.5) * P.W);
       if (
         ![
           [7, 3],
@@ -1186,7 +1279,7 @@ export function block(B, b, P, y, ctx) {
     tone = ['#d9d6cb', '#cfcabd', '#c9ccca', '#d8cdbb', '#bfc3c0', '#dcdcd6'][Math.floor(rnd() * 6)],
     tall = b.k === 'hotel' || (b.k === 'office' && a > 1200);
   if (P.W < 1.5) return 0;
-  const low = !tall && a > 320 && b.k !== 'office' && rnd() > 0.45;
+  const low = !ctx.flat && !tall && a > 320 && b.k !== 'office' && rnd() > 0.45;
   if (low) {
     const R = ROOF.gable(P, clamp(P.W * 0.12, 1, 4));
     walls(B, P, y, R, () => [[[H * 0.8], [tone, KIND.wall]]], { cut: bends(P, 'gable') });
@@ -1215,6 +1308,35 @@ export function block(B, b, P, y, ctx) {
     }
   }
   if (a > 700) plant(B, P, y, H, null, Math.round(a), Math.min(8, a / 500), ctx);
+  return H;
+}
+/** A car park with open decks: a wall to lean on at each level, dark gaps between them, columns, stair towers and cars on the roof. */
+export function garage(B, b, P: Plot, y, ctx) {
+  const n = clamp(Math.round((b.h ?? 15) / 3.4), 2, 9),
+    H = n * 3.4,
+    tone = P.area % 2 > 1 ? '#d6d4cb' : '#cdd0ce',
+    Q = new Plot(grow(P.r, -1.1));
+  walls(B, Q, y, null, () => [[H, ['#34383a', KIND.concrete]]]);
+  for (let i = 0; i <= n; i++) ledge(B, Q, y + i * 3.4 - (i ? 0.45 : 0.6), i ? 1.5 : 0.75, 1.1, [tone, KIND.concrete]);
+  ribs(B, P, y, 0, H, null, 9.6, 0.7, 0.9, [tone, KIND.concrete], { out: -0.35 });
+  sheet(B, P, y + H, () => 0, { top: ['#8b8c89', KIND.concrete], step: 900, thick: 0.2, edge: [tone, 0] });
+  for (const k of [-1, 1]) {
+    const [x, z] = P.at(k * (P.L / 2 - 9), k * (P.W / 2 - 6));
+    if (!P.has(x, z)) continue;
+    B.push(x, y, z, P.ry)
+      .look('#e3e2db', KIND.panel)
+      .box(8, H + 4.2, 6)
+      .look('#4c5a60', KIND.glass)
+      .box(3, H + 2, 6.1, 0, 1, 0)
+      .pop();
+  }
+  const rnd = random(Math.round(P.area));
+  for (let v = -P.W / 2 + 5; v < P.W / 2 - 4; v += 5.4)
+    for (let u = -P.L / 2 + 16; u < P.L / 2 - 16; u += 2.7) {
+      if (Math.round((v + P.W / 2 - 5) / 5.4) % 3 === 1 || rnd() > 0.55) continue;
+      const [x, z] = P.at(u, v);
+      if (P.has(x + 3, z + 3) && P.has(x - 3, z - 3)) ctx.park(x, y + H, z, P.ry);
+    }
   return H;
 }
 /** An open roof on posts. */
@@ -1397,6 +1519,63 @@ const deck = (B: Shape, h: number, w: number, c = '#c9c8c2', t = 0.6) => {
 };
 /** The towers of the smaller airports, each after photographs of the real one. */
 const TOWERS = {
+  /** Haneda's: a slender white shaft between three fins that open out like petals under two rings of windows. */
+  rjtt(B: Shape, H) {
+    B.look('#eceeec', KIND.panel).tube([0, -1, 0], [0, H - 7, 0], 3.9, 3.3, 24);
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.0944 + 0.5,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      B.look('#f6f7f6', KIND.panel);
+      for (const [r0, y0, r1, y1, w] of [
+        [6.6, -1, 4.6, 22, 1.3],
+        [4.6, 22, 4.2, H - 24, 1.1],
+        [4.2, H - 24, 5, H - 15, 1.1],
+        [5, H - 15, 8.2, H - 7, 1.1],
+      ])
+        B.tube([c * r0, y0, s * r0], [c * r1, y1, s * r1], w, w, 10, false);
+      for (let y = 6; y < H - 20; y += 4.6)
+        B.push(Math.cos(a + 1.047) * 3.72, y, Math.sin(a + 1.047) * 3.72, -a - 1.047)
+          .look('#5f7f88', KIND.glass)
+          .box(0.5, 2.9, 1.5)
+          .pop();
+    }
+    B.look('#f3f4f3', KIND.panel)
+      .tube([0, H - 11, 0], [0, H - 6.6, 0], 3.4, 8.6, 32)
+      .tube([0, H - 6.6, 0], [0, H - 5.4, 0], 8.6, 9, 32)
+      .look('#4c6a74', KIND.glass)
+      .tube([0, H - 5.4, 0], [0, H - 2.9, 0], 8.5, 8.7, 32, false)
+      .look('#f3f4f3', KIND.panel)
+      .tube([0, H - 2.9, 0], [0, H - 1.6, 0], 9.2, 9, 32)
+      .tube([0, H - 1.6, 0], [0, H - 0.2, 0], 7, 6.8, 32);
+    rail(B, H - 1.6, 8.7, 24);
+    const t = top(B, H, 6.2, 16, { tall: 4.3, roof: '#f4f5f4', lean: 0.2 });
+    B.look('#dfe1df', KIND.wall).box(30, 11, 22, 4, -1, 3).look('#a5a8a7', KIND.concrete).box(30.6, 0.5, 22.6, 4, 10, 3);
+    return t;
+  },
+  /** Narita's: an eight-sided concrete shaft with long slit windows and a broad two-storey head. */
+  rjaa(B: Shape, H) {
+    B.look('#d8d3c6', KIND.concrete).tube([0, -1, 0], [0, H - 9, 0], 5.1, 4.5, 8);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 8;
+      B.push(Math.cos(a) * 4.45, 3, Math.sin(a) * 4.45, -a)
+        .look('#4c5a60', KIND.glass)
+        .box(0.9, H - 16, 1.3)
+        .pop();
+    }
+    B.look('#e6e3da', KIND.panel)
+      .tube([0, H - 12, 0], [0, H - 8, 0], 4.5, 8, 8)
+      .tube([0, H - 8, 0], [0, H - 6.8, 0], 8, 8, 8)
+      .look('#4c6a74', KIND.glass)
+      .tube([0, H - 6.8, 0], [0, H - 4.8, 0], 7.7, 7.7, 8, false)
+      .look('#e6e3da', KIND.panel)
+      .tube([0, H - 4.8, 0], [0, H - 3.4, 0], 8.1, 8.1, 8)
+      .tube([0, H - 3.4, 0], [0, H - 0.2, 0], 6.2, 6, 8);
+    rail(B, H - 3.4, 7.8, 8);
+    const t = top(B, H, 5.8, 8, { tall: 4.1, roof: '#eceae3', stripe: '#b8432f' });
+    B.look('#d8d5cb', KIND.wall).box(34, 9, 20, 5, -1, 0).look('#a5a8a7', KIND.concrete).box(34.6, 0.5, 20.6, 5, 8, 0);
+    return t;
+  },
   fn(B: Shape, H) {
     B.look('#8a7c78', KIND.stone).box(6.6, H - 1, 6.6, 0, -1, 0);
     for (const s of [1, -1])
@@ -1682,4 +1861,5 @@ export const MAKE = {
   works: block,
   hotel: block,
   misc: block,
+  park: garage,
 };
