@@ -797,10 +797,10 @@ export class Traffic {
     q.goal = st;
     q.gs = 74;
     {
-      /* what it will probably do after landing, so that nobody is sent out against it */ const p = at(end.f, 1300);
+      /* what it will probably do after landing, so that nobody is sent out against it */ const p = at(end.f, end.off + 1300);
       q.p = [p[0], 0, p[1]];
       q.heading = end.h;
-      q.dist = -1300;
+      q.dist = -end.off - 1300;
       q.gs = 40;
       q.expect = yield* this.leaveRunway(q, end, 230);
       q.dist = 14000;
@@ -896,7 +896,7 @@ export class Traffic {
       if (O.to !== sim.goalStand || O.end !== e) {
         O.to = sim.goalStand;
         O.end = e;
-        O.pts = this.turnOff(e, at(e.f, Math.min(1000, e.len * 0.5)) as any, O.to)?.track.p ?? null;
+        O.pts = this.turnOff(e, at(e.f, e.off + Math.min(1000, (e.len - e.off) * 0.5)) as any, O.to)?.track.p ?? null;
       }
       if (O.pts) O.L = this.sweep(O.pts).map((q) => ({ ...q, d: q.d + 300 + far / 11 }));
     }
@@ -1553,14 +1553,14 @@ export class Traffic {
       q.dist -= q.gs * dt;
       const along = -q.dist,
         x = at(e.f, along, q.side),
-        h = q.high + Math.max(0, 330 - along) * Math.tan(3 * DEG);
+        h = q.high + Math.max(0, e.aim - along) * Math.tan(3 * DEG);
       q.heading = e.h;
       q.bank = toward(q.bank, 0, dt * 0.08);
       q.pitch = 3 * DEG;
       q.p = [x[0], e.elevation + floor + h, x[1]];
       const g = this.sim.terrain.ground(...(x as [any, any])) + floor;
       if (h < 12) {
-        const fl = clamp((330 - along) / 230, -0.4, 1);
+        const fl = clamp((e.aim - along) / 230, -0.4, 1);
         q.p[1] = g + Math.max(0, 12 * Math.max(0, fl) ** 1.8);
         q.pitch = (3 + 3 * (1 - Math.max(0, fl))) * DEG;
         if (fl <= 0) {

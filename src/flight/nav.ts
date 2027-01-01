@@ -191,8 +191,9 @@ export class Plan {
     const D = dep ? pt(dep, dep.len + 9000 * k) : null,
       IF = pt(arr, -19000 * k),
       FAF = pt(arr, -10500 * k),
+      RW = pt(arr, arr.off),
       g = Math.tan(3 * DEG),
-      alt = (d: number) => arr.elevation + (d + 330) * g;
+      alt = (d: number) => arr.elevation + (d + arr.aim) * g;
     // Join final from the side the aircraft arrives on.
     const start = D ?? here ?? IF,
       side = Math.sign((start[0] - arr.x) * Math.cos(arr.h) + (start[1] - arr.z) * Math.sin(arr.h)) || 1,
@@ -285,7 +286,7 @@ export class Plan {
       })),
       { name: `CI${arr.name}`, x: IF[0], z: IF[1], alt: alt(19000 * k) - 60, kind: 'IF' },
       { name: `FI${arr.name}`, x: FAF[0], z: FAF[1], alt: alt(10500 * k), kind: 'FAF' },
-      { name: `RW${arr.name}`, x: arr.x, z: arr.z, alt: arr.elevation, kind: 'RW' },
+      { name: `RW${arr.name}`, x: RW[0], z: RW[1], alt: arr.elevation, kind: 'RW' },
     ];
     this.origin = D && dep ? [dep.x, dep.z] : start;
     this.length = 0;

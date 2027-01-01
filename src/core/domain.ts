@@ -32,6 +32,8 @@ export interface Runway {
   hold: number;
   endA: number;
   endB: number;
+  /** How far in from each pavement end its landing threshold lies, where that is not the end itself. */
+  off?: [number, number];
   papi?: any;
 }
 /** One direction of a runway. */
@@ -45,6 +47,10 @@ export interface RunwayEnd {
   far: number;
   h: number;
   len: number;
+  /** Metres from the pavement end to the landing threshold. Take-offs use the whole length. */
+  off: number;
+  /** Metres from the pavement end to the point that the glide path leads to. */
+  aim: number;
   w: number;
   f: Frame;
   freq: string;

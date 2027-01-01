@@ -894,7 +894,7 @@ export class Sim {
               : f.stallSpeed(T.flapMax.length - 1) * 1.28 + (T.prop ? 3 : 4),
           fl = T.flapName.length < 2 ? 0 : o.start === 'ils' ? (T.prop ? 0 : 1) : T.flapMax.length - 2;
         await this.terrain.settle(x, 600, z, (r: number, k: number) => this.ui.loading(tr('載入地形'), (r + k) / 4));
-        const y = e.elevation + f.floor + (D + 330) * Math.tan(3 * DEG) * (o.start === 'ils' ? 0.86 : 1);
+        const y = e.elevation + f.floor + (D + e.aim) * Math.tan(3 * DEG) * (o.start === 'ils' ? 0.86 : 1);
         f.flap = fl;
         f.place(
           [x, Math.max(y, this.terrain.ground(x, z) + 250), z],
@@ -1178,7 +1178,10 @@ export class Sim {
       f.place(
         [
           x,
-          Math.max(e.elevation + f.floor + (D + 330) * Math.tan(3 * DEG) * (where === 'final' ? 1 : 0.9), this.terrain.ground(x, z) + 300),
+          Math.max(
+            e.elevation + f.floor + (D + e.aim) * Math.tan(3 * DEG) * (where === 'final' ? 1 : 0.9),
+            this.terrain.ground(x, z) + 300,
+          ),
           z,
         ],
         e.h,
