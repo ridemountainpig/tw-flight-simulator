@@ -52,6 +52,8 @@ export interface Region {
   land: string;
   /** One airport with its longitude and latitude, to tell how far the other maps are. */
   anchor: [string, number, number];
+  /** Where the picture of the lands between the maps lies (wide-*.webp, tools/data/overview.py): west, north, east, south. */
+  wide: [number, number, number, number];
   edge: [string, string];
   /** Whether the challenges, events, lessons and career are made for this map. */
   games: boolean;
@@ -116,6 +118,7 @@ const REGIONS: Record<RegionId, Region> = {
     name: tr('台灣'),
     land: tr('台灣'),
     anchor: ['RCTP', 121.2328, 25.0777],
+    wide: [-1300000, -2432454, 2994400, 999546],
     edge: [tr('這裡只有台灣和周圍海面，再過去沒有地形。'), tr('轉回台灣的方向。')],
     games: true,
   },
@@ -148,6 +151,7 @@ const REGIONS: Record<RegionId, Region> = {
     name: tr('關東'),
     land: tr('日本'),
     anchor: ['RJTT', 139.7811, 35.5533],
+    wide: [-3184666, -1000000, 1300134, 2139200],
     edge: [tr('這裡只有關東和周圍海面，再過去沒有地形。'), tr('轉回東京的方向。')],
     games: false,
   },

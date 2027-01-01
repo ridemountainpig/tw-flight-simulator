@@ -51,6 +51,8 @@
 5. `tiles.py block X Y`（每塊一次）、`tiles.py rest`、`tiles.py base`、`tiles.py show`
 6. 把 `packs/` 裡的 `.bin` 與 `.json` 複製到 `public/data/japan/`
 
+`overview.py public/data` 產生 `wide-tw.webp` 與 `wide-jp.webp`：在兩張地圖之間飛行時，小地圖與選單地圖上台灣到日本之間的衛星底圖。它印出的四個邊界要填進 `src/core/region.ts` 的 `wide`。
+
 東京太密，一塊 10 公里見方的圖磚超過 5.2 萬棟時，相鄰的小房子會合併成一棟。機場 5.5 公里內、較高或較大的建築不合併。
 
 ---
@@ -105,5 +107,7 @@ Prepare `ourairports/` (see above), `dem/` and `packs/` in an empty working fold
 4. `airports.py site`: stands, roads and airport buildings
 5. `tiles.py block X Y` for each block, then `tiles.py rest`, `tiles.py base` and `tiles.py show`
 6. Copy the `.bin` and `.json` files of `packs/` to `public/data/japan/`
+
+`overview.py public/data` makes `wide-tw.webp` and `wide-jp.webp`, the picture of the lands between the two maps that the charts show on flights from one to the other. The four borders it prints go into `wide` in `src/core/region.ts`.
 
 Tokyo is too dense to draw house by house. In a 10 km tile with more than 52 000 buildings, small neighbours are merged into one. Buildings within 5.5 km of an airport and the taller or larger ones are kept as they are.

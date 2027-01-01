@@ -492,7 +492,14 @@ export class Hud {
     const [g, w, h] = q,
       s = this.sim,
       out = s.cams.view !== 'cockpit',
-      km = s.f.onGround ? 1.5 : out && !s.f.type.small ? 12 : 7;
+      /* high up on the way to another map it shows all that is left of the way */ away = s.abroad && s.f.altitude > 3000 && s.abroad,
+      km = s.f.onGround
+        ? 1.5
+        : away
+          ? Math.max(40, (Math.hypot(away.x - s.f.p[0], away.z - s.f.p[2]) * 1.15) / NM)
+          : out && !s.f.type.small
+            ? 12
+            : 7;
     this.mapped = true;
     g.save();
     chart(g, s, w, h, { radius: km * NM, up: s.f.heading, names: false });
