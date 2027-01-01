@@ -1,7 +1,7 @@
 // The 777 flight deck: six square displays, a tan panel, control display units either side of the lower display.
+import { eicas, lower } from './instruments-boeing';
 import { clamp } from '../core/core';
 import * as I from './instruments';
-import * as instrumentsSystems from './instruments-systems';
 import { round } from './cabin';
 import { STYLE, GREEN, WHITE, AMBER, RED, on, over, wires, glareshield, gauge, gearLever, lamp1, tone } from './deck';
 import { T14, W0, mcp, efis, quadrant, cdu, clockFace } from './deck-boeing';
@@ -117,7 +117,7 @@ export function b777(pit, X) {
       .text(m(620), 240, 'B-B77W08', 4.6)
       .text(m(620), 250, 'AK-BR', 3.4);
   }
-  scr(0, pit.sq(instrumentsSystems.eicas), 4);
+  scr(0, pit.sq(eicas), 4);
   {
     const c = on(P, at(154), 118);
     pit.screen(c.x, c.y, c.z - 0.006, 14, 0.078, 0.078, 300, (g, m) => I.standby(g, m), { rate: 4, bezel: '#26221f' });
@@ -158,7 +158,14 @@ export function b777(pit, X) {
   gearLever(pit, on(P, gx - 18, 124, 0.004), 14, 0.034, true);
   P.key(gx + 29, 92, 'GEAR', lamp, null, { w: 24, h: 16 })
     .key(gx + 29, 130, 'LOCK OVRD', W0, null, { round: true, w: 11, h: 11, ls: 2.4 })
-    .key(gx + 29, 166, 'ALTN GEAR', () => ['NORM', '#c7bfae'], null, { w: 20, h: 13, ls: 2.4 });
+    .key(
+      gx + 29,
+      166,
+      'ALTN GEAR',
+      () => (sim.f.gravity ? ['DOWN', AMBER] : ['NORM', '#c7bfae']),
+      () => sim.do('gearAlt'),
+      { id: 'gearAlt', w: 20, h: 13, ls: 2.4 },
+    );
   // Strip below: name plate, autobrake, flap limits
   P.plate(at(0) - 66, 216, 132, 19, tone(st.main, 0.72))
     .text(at(0), 226, 'BOEING 777', 9.5, '#e9dfc9')
@@ -275,7 +282,7 @@ export function b777(pit, X) {
   cdu(pit, E, 332, 4);
   {
     const c = on(E, 240, 108);
-    pit.screen(c.x, c.y, c.z - 0.003, 47, 0.158, 0.158, 512, pit.sq(instrumentsSystems.systemPage), { rate: 6, bezel: '#2a2623' });
+    pit.screen(c.x, c.y, c.z - 0.003, 47, 0.158, 0.158, 512, pit.sq(lower), { rate: 6, bezel: '#2a2623' });
   }
   quadrant(pit, -0.782, 0.575, { wide: true, c: '#8a7660', grip: '#e9e4d4', flap: '#eeeae0', brake: '#eeeae0' });
   B.look(st.low, 7).box(0.46, 0.42, 0.34, 0, -1.25, 0.58);

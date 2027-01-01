@@ -6,7 +6,9 @@ import { SKIES, WEATHER } from '../render/engine';
 import * as instrumentsMap from '../cockpit/instruments-map';
 import { VIEWS, quick } from '../render/cameras';
 import { RACES, PHOTOS, clock } from '../play/events';
+import { hangar } from '../play/hangar';
 import { CHALLENGES, LESSONS, LICENCES, licence, jobs, save, logbook } from '../play/play';
+import { faults } from '../play/faults';
 import { PLACES } from '../core/places';
 import { rotate } from '../flight/physics';
 import { mapped } from '../world/terrain';
@@ -606,6 +608,22 @@ export class UI {
           .join('');
     }
   }
+  /** What makes the chosen flight the continuation of the last one with this aircraft. */
+  mark() {
+    const o = this.o;
+    return [o.type, o.livery, o.from, o.stand, o.start].join();
+  }
+  /** Where this aircraft was left, as a button that goes on from there. */
+  left() {
+    const o = this.o,
+      k = hangar.get(o.type, o.livery),
+      A = k && AIRPORTS.find((a) => a.icao === k.icao);
+    if (!A) return '';
+    const on = !!o.kept && o.kept === this.mark(),
+      at = k.stand ? tr`${A.short} ${k.stand} 停機位` : A.short,
+      t = tr`油量 ${num(k.fuel)} 公斤，煞車片剩 ${Math.round((1 - k.brake) * 100)}%，已飛 ${(k.min / 60).toFixed(1)} 小時`;
+    return `<button class="resume" data-ui="resume" data-v="" ${press(on)}><b>${on ? tr`從${at}接續` : tr`上次停在${at}，按這裡接續`}</b><small>${t}</small></button>`;
+  }
   /** The opening screen: a chart of Taiwan to pick a route on, the aircraft waiting at the airport, and under it a flight progress strip with one cell for each thing there is to choose. */
   hero() {
     const o = this.o,
@@ -623,7 +641,12 @@ export class UI {
     const port = (k: string, name: string, code: string, list: Choice[], v: string) =>
         `<label class="cell ${k}"><small>${name}<span class="n">${code}</span></small>${pick({ k, note: false, label: name }, list, v)}</label>`,
       ports = AIRPORTS.map((a) => [a.icao, a.short, a.iata] as Choice);
-    H.innerHTML = tr`${arrive ? '' : `<button class="plan" data-ui="plan">${ICON.way}<span>${o.via?.length ? tr`${o.via.length} 個航點` : tr('規劃航點')}</span></button>`}<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
+    H.innerHTML =
+      (arrive
+        ? ''
+        : tr`<button class="plan" data-ui="plan">${ICON.way}<span>${o.via?.length ? tr`${o.via.length} 個航點` : tr('規劃航點')}</span></button>`) +
+      this.left() +
+      tr`<div class="slip${arrive ? ' arrive' : ''}"><div class="cell craftCell"><small>機型</small><div class="step" role="group" aria-label="機型"><button data-ui="step" data-v="-1" aria-label="上一架">${svg('<path d="m14.5 5-7 7 7 7"/>')}</button><button class="name" data-ui="form" data-v="fleet" title="所有機型">${T.short}</button><button data-ui="step" data-v="1" aria-label="下一架">${svg('<path d="m9.5 5 7 7-7 7"/>')}</button></div>
       <div class="paint" role="group" aria-label="塗裝">${LIVERIES[T.id].map((l, i) => `<button data-ui="livery" data-v="${i}" ${press(i === o.livery)} aria-label="${l[0]}" title="${l[0]}"><i style="background:${dye(T, i)}"></i></button>`).join('')}</div></div>
       ${port('from', arrive ? tr('降落機場') : tr('起飛機場'), A.iata, ports, o.from)}${arrive ? '' : `<button class="swap" data-ui="swap" data-v="" aria-label="${tr('對調起飛與目的地')}" title="${tr('對調')}" ${B ? '' : 'disabled'}>${ICON.swap}</button>${port('to', tr('目的地'), B?.iata ?? '', [['', tr('本場飛行')], ...ports.filter((q) => q[0] !== o.from)], o.to ?? '')}`}
       <div class="modes" role="group" aria-label="從哪裡開始">${MODES.map((q) => `<button data-ui="from" data-v="${q[0]}" ${press(q[0] === o.start)}>${q[1]}</button>`).join('')}</div>
@@ -1297,21 +1320,8 @@ export class UI {
     if (k === 'crew')
       h = tr`<div class="stack">${s.pilot.full ? btn(tr('我來飛'), 'auto', 0 as any, 'class="main"') : btn(tr('自動飛完這一趟'), 'auto', 1 as any, `class="main" ${s.flyable ? '' : 'disabled'}`)}</div><p style="margin-top:8px"><small>自動操作會做檢查表、後推、滑行、起飛、沿航路飛、降落，再滑到停機位。你一動操縱桿就會交還給你。</small></p>${toggle(tr('自動駕駛時協助'), 'opt', 'copilot', s.set.copilot, tr('沿航路飛時代為調高度、收放襟翼與起落架'))}${toggle(tr('負責塔台通話'), 'opt', 'radio', s.set.radio)}${T.heli ? toggle(tr('穩定系統'), 'opt', 'easy', s.set.easy, tr('放開桿子會自己停在空中並保持高度。關掉就要全程手動平衡，非常難')) : toggle(tr('輔助配平'), 'opt', 'easy', s.set.easy, tr('放開操縱桿時，傳統操縱盤的飛機也會保持姿態'))}${toggle(tr('滑行箭頭'), 'opt', 'guide', s.set.guide)}`;
     if (k === 'fail') {
-      const n = f.engines.length,
-        F = [
-          ...f.engines.flatMap((e, i) => [
-            ['engine' + (i + 1), T.prop ? tr('發動機停車') : tr`${i + 1} 號發動機停車`],
-            ...(T.prop ? [] : [['fire' + (i + 1), tr`${i + 1} 號發動機起火`]]),
-          ]),
-          ...(T.prop
-            ? []
-            : [
-                ['hyd', tr('液壓系統失壓')],
-                ['elec', tr('發電機故障')],
-              ]),
-        ];
-      void n;
-      h = tr`<p><small>選擇要發生的故障，再照警告畫面處理。</small></p>${F.map(([a, b]) => toggle(b, 'fail', a, s.sys.fail[a])).join('')}<div class="row" style="margin-top:12px">${btn(tr('60 秒內隨機故障'), 'surprise')}${btn(tr('全部修好'), 'repair')}</div>`;
+      const F = faults(f);
+      h = tr`<p><small>選擇要發生的故障，再照警告畫面處理。</small></p>${F.map(([a, b]) => toggle(b, 'fail', a, s.sys.fail[a])).join('')}${s.sys.fail.gear && !f.onGround && f.gear < 0.95 ? `<div class="row" style="margin-top:12px">${btn(tr('重力放輪'), 'gearAlt', '', 'class="main"')}</div>` : ''}<div class="row" style="margin-top:12px">${btn(tr('鳥擊'), 'birds')}${btn(tr('60 秒內隨機故障'), 'surprise')}${btn(tr('全部修好'), 'repair')}</div>`;
     }
     if (k === 'find')
       h = tr`${toggle(tr('在駕駛艙標出名稱'), 'key', 'names', s.set.names, s.coarse ? tr('兩指拉近會顯示更多') : tr('快速鍵 J，滾輪拉近會顯示更多'))}<label class="field"><span>找按鈕</span><input id="query" type="search" placeholder="例如 襟翼、APU、落地燈" value="${esc(this.query ?? '')}"></label><p><small>點一個名稱，會轉頭看向它並亮黃框。</small></p><div id="found">${this.finder()}</div>`;
@@ -1474,11 +1484,22 @@ export class UI {
       return;
     }
     if (a === 'plan') return s.mode === 'fly' ? s.planner.fly() : s.planner.menu();
+    if (a === 'resume') {
+      const k = hangar.get(o.type, o.livery);
+      if (!k) return;
+      Object.assign(o, { from: k.icao, stand: k.stand, start: 'stand', state: 'cold', runway: '', arrive: '', home: false });
+      if (o.to === o.from) o.to = '';
+      o.kept = this.mark();
+      this.free($('page'));
+      this.preview();
+      return;
+    }
     if (a === 'start') {
       const arrive = ['final', 'ils'].includes(o.start),
         go = () =>
           this.begin({
             ...o,
+            fuel: o.kept && o.kept === this.mark() ? hangar.get(o.type, o.livery)?.fuel : undefined,
             to: arrive ? null /* the airport shown is where it lands */ : o.to || null,
             state: o.start === 'stand' ? o.state : 'ready',
           });
@@ -1842,14 +1863,20 @@ export class UI {
     }
     if (a === 'fail') {
       s.sys.fail[v] = !s.sys.fail[v];
+      if (v === 'press' && s.sys.fail[v] && s.f.altitude < 3100) s.note(tr('爬到 10,000 呎以上，客艙氣壓才會掉到危險的程度'), false, 3500);
+      if (v === 'gear' && s.sys.fail[v] && s.f.gear > 0.95) s.note(tr('收起起落架以後，下次就放不下來'), false, 3500);
       if (!s.sys.fail[v]) this.repair(v);
     }
     if (a === 'repair') {
       for (const k in s.sys.fail) this.repair(k);
       s.sys.fail = {};
+      s.sys.hurt = 0;
+      s.f.gravity = false;
       s.sys.fired.fill(false);
       s.surprise = 0;
     }
+    if (a === 'birds') s.birds();
+    if (a === 'gearAlt') s.do('gearAlt');
     if (a === 'surprise') {
       s.surprise = 8 + Math.random() * 50;
       this.note(tr('60 秒內會發生一個故障'));

@@ -26,6 +26,7 @@ import * as S from '../render/shaders';
 import { getJson } from '../core/net';
 import { TREE_TOP } from './terrain';
 import { VEHICLES } from './vehicles';
+import { BOARD } from './docking';
 import { FRAMES } from '../aircraft/airframe-data';
 import type { AircraftType, AirportData, AirportInfo, Frame, Stand, Vec } from '../core/domain';
 import type { Sim } from '../main';
@@ -1457,7 +1458,7 @@ export class Airport {
         .box(0.9, 0.35, 0.9)
         .look('#16191b', 0)
         .box(1.9, 1.25, 0.24, 0, 6.15, 0.05)
-        .box(1.5, 1.75, 0.42, 0, 4.1, 0.1)
+        .box(BOARD.w + 0.16, BOARD.h + 0.16, 0.42, 0, BOARD.y - 0.08, 0.1)
         .box(1.7, 0.08, 0.7, 0, 5.85, 0.2)
         .look('#e8b21c', 0)
         .box(2, 0.06, 0.28, 0, 7.4, 0.05)
@@ -1512,10 +1513,10 @@ export class Airport {
             [a[0], a[1], b[0], a[1], b[0], b[1], a[0], b[1]],
           )
           .quad(
-            [-0.68, 4.25, 0.32],
-            [0.68, 4.25, 0.32],
-            [0.68, 5.7, 0.32],
-            [-0.68, 5.7, 0.32],
+            [-BOARD.w / 2, BOARD.y, 0.32],
+            [BOARD.w / 2, BOARD.y, 0.32],
+            [BOARD.w / 2, BOARD.y + BOARD.h, 0.32],
+            [-BOARD.w / 2, BOARD.y + BOARD.h, 0.32],
             [e[0], e[1], h[0], e[1], h[0], h[1], e[0], h[1]],
           )
           .pop();

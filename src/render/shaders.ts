@@ -187,6 +187,10 @@ const lamp = /* glsl */ `
 uniform vec3 uLampPos; uniform vec3 uLampDir; uniform float uLamp;
 uniform vec4 uFire; // light of the afterburner: place from the camera, strength
 vec3 fireOn(vec3 rel) { if (uFire.w < 0.001) return vec3(0.0); vec3 d = rel - uFire.xyz; return vec3(1.0, 0.50, 0.20) * uFire.w * 24.0 / (16.0 + dot(d, d)) * smoothstep(2.0, 7.0, length(d)); }
+uniform vec4 uFlood[12]; // floodlight masts of the apron nearby: place from the camera, strength
+uniform vec2 uFloodAim[12]; // the way their lamps point
+/** Light of the masts on a face; without a normal, on level ground. */
+vec3 floodOn(vec3 rel, vec3 n) { vec3 sum = vec3(0.0); for (int i = 0; i < 12; i++) { if (uFlood[i].w <= 0.0) break; vec3 d = uFlood[i].xyz - rel; float far = length(d.xz), r = 1.0 / (1.0 + dot(d, d) / 1500.0); sum += uFlood[i].w * r * r * mix(0.35, smoothstep(-0.25, 0.45, -dot(d.xz, uFloodAim[i]) / max(far, 0.1)), smoothstep(2.0, 9.0, far)) * (0.12 + 0.88 * max(dot(n, normalize(d)), 0.0)) * smoothstep(-1.0, 4.0, d.y); } return sum * vec3(1.0, 0.89, 0.72) * uNight; }
 vec3 lampOn(vec3 rel) {
   if (uLamp <= 0.0) return vec3(0.0);
   vec3 to = rel - uLampPos; float r = length(to);
@@ -209,8 +213,9 @@ in vec3 position;         // x, z from 0 to 1 and 1 in y for the skirt
 uniform sampler2D uHeight;
 uniform vec4 uTile;       // west and north edge in km, size in km, cells
 ${place}
-out vec3 vRel; out vec2 vUv; out vec2 vP;
+out vec3 vRel; out vec2 vUv; out vec2 vP; out float vSkirt;
 void main() {
+  vSkirt = position.y;
   ivec2 c = ivec2(position.xz * 256.0 + 0.5);
   float size = uTile.z * 1000.0;
   vec2 wide = (position.xz - 0.5) * size * 1.002 + size * 0.5;
@@ -220,7 +225,7 @@ void main() {
 }`;
 export const terrainFragment = /* glsl */ `
 ${lit}
-in vec3 vRel; in vec2 vUv; in vec2 vP; uniform vec4 uOpen; // edges with open sea beyond: west, north, east, south
+in vec3 vRel; in vec2 vUv; in vec2 vP; in float vSkirt; uniform vec4 uOpen; // edges with open sea beyond: west, north, east, south
 uniform sampler2D uMap; uniform sampler2D uMask; uniform sampler2D uSlope;
 uniform sampler2D uPaint0; uniform sampler2D uPaint1; uniform sampler2D uPaint2; uniform sampler2D uPaint3; uniform vec3 uFine; // the eye, wrapped every 310 m
 uniform vec2 uSnow; uniform vec3 uPaintAt0; uniform vec3 uPaintAt1; uniform vec3 uPaintAt2; uniform vec3 uPaintAt3;  // centre from the camera, size
@@ -237,7 +242,8 @@ void main() {
   vec3 tex = texture(uMap, vUv).rgb;
   vec3 mask = texture(uMask, vUv).rgb;
   float water = smoothstep(0.35, 0.65, mask.r);
-  float e, hard = 0.0, left = 1.0; // the finest level that covers the point, and coarser ones only where it runs out
+  if (vSkirt > 0.001 && water > 0.5) discard; // the sea is level, so it has no gap to hide, and the hanging edge would show as a striped wall
+  float e, hard = 0.0, slab = 0.0, left = 1.0; // the finest level that covers the point, and coarser ones only where it runs out
   vec4 pt = vec4(0.0), a = paint(uPaint0, uPaintAt0, e); pt += a * e; left -= e;
   if (left > 0.002) { a = paint(uPaint1, uPaintAt1, e); pt += a * e * left; left *= 1.0 - e; }
   if (left > 0.002) { a = paint(uPaint2, uPaintAt2, e); pt += a * e * left; left *= 1.0 - e; }
@@ -287,7 +293,7 @@ void main() {
   float leaves = uSnow.y * smoothstep(900.0, 1900.0, high) * smoothstep(3300.0, 2700.0, high) * smoothstep(0.42, 0.7, f0 + f1 * 0.6 + 0.5) * (1.0 - water); day = mix(day, vec3(day.g * 1.9, day.g * 1.05, day.g * 0.35), leaves * 0.6);
   float snow = smoothstep(uSnow.x - 160.0, uSnow.x + 260.0, high + (f0 * 700.0 + f1 * 260.0)) * smoothstep(0.42, 0.74, n.y + f1 * 0.25) * (1.0 - water); day = mix(day, vec3(0.62, 0.66, 0.72) * (0.92 + 0.3 * f1), snow * 0.94);
   if (pt.a > 0.003) {
-    vec3 c = pow(pt.rgb / pt.a, vec3(2.2)); float pale = smoothstep(0.10, 0.22, c.g), white = 1.0 - 0.65 * smoothstep(0.38, 0.55, c.g); c *= max(1.0 + white * (f2 * mix(0.08, 0.20, pale) + f3 * mix(0.09, 0.20, pale) + f5 * mix(0.13, 0.20, pale) + f4 * mix(0.75, 0.80, pale)), 0.3); c *= 1.0 - 0.30 * white * pale * smoothstep(0.17, 0.30, f3 + f5 * 0.5) * smoothstep(0.05, 0.12, f2 + 0.1); /* oil and tyre marks */
+    vec3 c = pow(pt.rgb / pt.a, vec3(2.2)); float pale = smoothstep(0.10, 0.22, c.g); slab = pale * pt.a; float white = 1.0 - 0.65 * smoothstep(0.38, 0.55, c.g); c *= max(1.0 + white * (f2 * mix(0.08, 0.20, pale) + f3 * mix(0.09, 0.20, pale) + f5 * mix(0.13, 0.20, pale) + f4 * mix(0.75, 0.80, pale)), 0.3); c *= 1.0 - 0.30 * white * pale * smoothstep(0.17, 0.30, f3 + f5 * 0.5) * smoothstep(0.05, 0.12, f2 + 0.1); /* oil and tyre marks */
     day = mix(day, c, pt.a); hard = pt.a; n = normalize(mix(n, vec3(0.0, 1.0, 0.0), pt.a * 0.5));
   }
   float mu = uSun.y;
@@ -296,9 +302,10 @@ void main() {
   float ndl = max(mix(mu, dot(n, uSun), 0.72), 0.0) * smoothstep(-0.02, 0.05, mu);
   vec3 ambient = skyFill(mu);
   day *= 1.0 - uWet * 0.35 * (1.0 - water);
-  vec3 c = day * (sun * ndl * 2.3 * shade + (ambient * (0.45 + 0.2 * n.y) + vec3(dot(ambient, vec3(0.45, 0.45, 0.10))) * vec3(1.06, 1.0, 0.92) * 0.75 * smoothstep(0.34, 0.08, mu) * smoothstep(-0.12, 0.0, mu)) /* a low sun leaves the open sky as the main light on level ground */ + lampOn(vRel) + fireOn(vRel) + vec3(1.0, 0.80, 0.56) * hard * uNight * 0.075 * smoothstep(0.12, 0.30, day.g));
+  vec3 c = day * (sun * ndl * 2.3 * shade + (ambient * (0.45 + 0.2 * n.y) + vec3(dot(ambient, vec3(0.45, 0.45, 0.10))) * vec3(1.06, 1.0, 0.92) * 0.75 * smoothstep(0.34, 0.08, mu) * smoothstep(-0.12, 0.0, mu)) /* a low sun leaves the open sky as the main light on level ground */ + lampOn(vRel) + fireOn(vRel) + vec3(1.0, 0.80, 0.56) * hard * uNight * 0.045 * slab);
+  if (hard * uNight > 0.0 && km < 2.5) c += day * hard * floodOn(vRel, vec3(0.0, 1.0, 0.0)) * 0.55;
   if (hard * uNight > 0.0) { // street lamps over the roads and car parks on the town side
-    float street = hard * smoothstep(0.93, 0.80, day.b / max(day.r, 1e-4)) * step(day.r, 0.22) * smoothstep(0.52, 0.66, day.b / max(day.r, 1e-4)); vec2 q = p / 0.036 + vec2(f0, f1) * 0.5; q = fract(vec2(q.x, q.y + 0.5 * mod(floor(q.x), 2.0))) - 0.5;
+    float street = hard * (1.0 - slab) * smoothstep(0.93, 0.80, day.b / max(day.r, 1e-4)) * step(day.r, 0.22) * smoothstep(0.52, 0.66, day.b / max(day.r, 1e-4)); vec2 q = p / 0.036 + vec2(f0, f1) * 0.5; q = fract(vec2(q.x, q.y + 0.5 * mod(floor(q.x), 2.0))) - 0.5;
     c += day * vec3(1.0, 0.76, 0.46) * street * uNight * (0.11 + 0.42 * exp(-dot(q, q) * 11.0));
   }
   if (hard * uWet > 0.0) { // a film of water, puddles in the hollows, rings where drops land
@@ -514,7 +521,7 @@ in vec3 vRel; in vec3 vN; in vec2 vUv; in vec4 vLook; in vec3 vTone;
 uniform sampler2D uSkin; uniform float uGloss; uniform vec3 uSkyTone; uniform vec3 uBelow; uniform float uCabin; uniform vec4 uLivery; uniform float uFan;
 ${out_}${smoothLines}
 #ifdef HULL
-uniform vec4 uRow[2]; uniform vec4 uDoor[8]; uniform vec4 uCargo[2]; uniform vec3 uMain; uniform vec3 uSecond; uniform vec4 uFrame; uniform vec3 uNace; uniform sampler2D uDecal; uniform float uSpots; // frame: nose, tail, style, radius
+uniform vec4 uRow[2]; uniform vec4 uDoor[8]; uniform vec4 uCargo[2]; uniform vec3 uMain; uniform vec3 uSecond; uniform vec4 uFrame; uniform vec3 uNace; uniform sampler2D uDecal; uniform float uSpots; uniform float uWear; // frame: nose, tail, style, radius
 float rbox(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 float over(float d, float a) { return smoothstep(a, -a, d); }
 /** Colours of the paint at a distance forward and a height. */
@@ -558,6 +565,15 @@ vec3 dapple(vec3 c, vec2 q, float a) {
   for (int v = -1; v < 2; v++) for (int u = -1; u < 2; u++) { vec2 k = i + vec2(u, v); float h = hash(k + 7.0), n = fract(h * 37.0); vec2 o = g - k - vec2(0.5 + 0.5 * mod(k.y, 2.0) - 0.25, 0.5) - (vec2(h, n) - 0.5) * 0.42; best = min(best, (length(o * vec2(0.84, 1.14)) - 0.165 - 0.09 * fract(h * 91.0)) * cell); }
   return mix(c, vec3(0.95, 0.925, 0.86), over(best, a) * smoothstep(0.12, 0.30, distance(c, vec3(0.90, 0.905, 0.91))));
 }
+/** What use leaves on an airliner: grime drawn aft along the belly, streaks behind doors and drains, chips where trucks and stairs touch. */
+vec3 wear(vec3 c, vec2 p, vec2 side, float a) {
+  float R = uFrame.w, v = p.y / R, s1 = texture(uNoise, vec2(p.x / 13.0 + side.x * 0.37, p.y / 0.42)).r, s2 = texture(uNoise, vec2(p.x / 4.6, p.y / 0.13 + side.x * 0.5)).r, fine = texture(uNoise, p / 0.21).r, n = texture(uNoise, p / 2.7 + side.x * 0.21).r;
+  float belly = smoothstep(-0.15, -0.95, v), aft = smoothstep(uFrame.x * 0.6, uFrame.y * 0.3, p.x), d = 0.26 * belly * (0.45 + 0.55 * aft) * smoothstep(0.40, 0.68, s1 * 0.65 + s2 * 0.35); vec3 oil = vec3(0.26, 0.21, 0.16);
+  for (int i = 0; i < 10; i++) { vec4 q = i < 8 ? uDoor[i] : uCargo[i - 8]; if (i > 7 && side.x > 0.5 || q.x < -900.0) continue; float t = q.x - q.z - p.x, low = p.y - q.y + q.w; if (t > -2.0 * q.z - 0.3 && t < 5.0) { d += 0.16 * step(0.0, t) * exp(-t * 0.7) * exp(-low * low * 26.0) * s2; float sill = smoothstep(0.34, 0.0, abs(low + 0.16)) * step(t, 0.25) * smoothstep(0.02, 0.006, a); c = mix(c, vec3(0.50, 0.51, 0.50), uWear * 0.5 * sill * smoothstep(0.60, 0.74, texture(uNoise, p * vec2(1.7, 2.9)).r * 0.75 + n * 0.25)); } }
+  for (int i = 0; i < 4; i++) { float x0 = uFrame.x * 0.52 - float(i) * (uFrame.x - uFrame.y) * 0.17, y0 = -R * (0.80 + 0.09 * hash(vec2(float(i), side.x))), t = x0 - p.x; if (t < 0.0 || t > 6.5) continue; float w = 0.022 + 0.022 * t; d += 0.34 * smoothstep(w, w * 0.2, abs(p.y - y0 + 0.02 * sin(p.x * 1.7))) * exp(-t * 0.42) * (0.55 + 0.6 * s2); }
+  float nose = uFrame.x - R * 0.62 - p.x; c = mix(c, vec3(0.42, 0.43, 0.44), uWear * smoothstep(0.02, 0.006, a) * smoothstep(0.30, 0.0, abs(nose)) * smoothstep(0.70, 0.76, fine) * 0.8);
+  return mix(c, c * 0.45 + oil * 0.10, clamp(d * uWear * 1.5, 0.0, 0.8));
+}
 vec3 fuselage(vec2 p, vec2 side, inout float gloss, inout float glow) {
   vec2 w = fwidth(p); float a = max(max(w.x, w.y) * 0.75, 0.0025), R = uFrame.w, part = side.y, near = smoothstep(0.03, 0.006, a);
   if (part > 0.7) { if (side.x > 0.9) return scheme(vec2(p.x, R), 0.0, a / R); float st = uFrame.z; vec3 c = st < 0.5 ? uSecond : st < 2.5 ? uMain : vec3(0.88, 0.885, 0.89); if (st > 8.5 && side.x > 0.15) { bool left = side.x > 0.25; float r = uNace.z, arc = left ? mod(p.y + 3.1416 * r, 6.2832 * r) - 3.1416 * r : 3.1416 * r - p.y; vec2 e = vec2((uNace.x - p.x) / uNace.y, arc / (uNace.y * 0.16) + 0.5); if (!left) e.x = 1.0 - e.x; if (e.x > 0.0 && e.x < 1.0 && e.y > 0.0 && e.y < 1.0) c = mix(c, vec3(0.10, 0.12, 0.17), smoothstep(0.35, 0.65, texture(uDecal, vec2(e.x, e.y * 0.5)).g)); } if (st > 8.5) { // cowl: inlet ring, hinged doors with their latches, reverser buckets with stepped corners
@@ -566,6 +582,7 @@ vec3 fuselage(vec2 p, vec2 side, inout float gloss, inout float glow) {
       float step_ = r * (0.62 + 0.16 * smoothstep(0.795, 0.80, t)); l = max(l, step(0.655, t) * over(abs(th - step_) - hw * 1.3, a)); l = max(l, step(r * 0.62, th) * step(th, r * 0.78) * over(abs(t - 0.7975) * N.y - hw * 1.3, a)); l = max(l, step(th, r * 0.62) * over(abs(t - 0.72) * N.y - hw, a));
       float latch = belt * over(max(abs(mod(p.x, N.y * 0.115) - N.y * 0.0575) - 0.022, abs(th - r * 0.12) - 0.007), a); float pin = smoothstep(0.004, 0.001, a) * smoothstep(0.0042, 0.0022, length(vec2(mod(p.x, 0.05) - 0.025, min(abs(th - r * 0.12 - 0.014), 1.0)))) * belt;
       gloss = 1.5; return c * (1.0 - 0.42 * mix(0.25, 1.0, near) * l) * (1.0 - 0.30 * latch * near) * (1.0 - 0.25 * pin) * (1.0 - 0.30 * smoothstep(0.965, 1.0, t)); }
+    { float s = texture(uNoise, vec2(p.x / 2.6, p.y / 0.24)).r, s1 = texture(uNoise, vec2(p.x / 7.0, p.y / 0.9)).r; c = mix(c, c * 0.55 + vec3(0.02, 0.017, 0.014), uWear * 0.55 * smoothstep(0.45, 0.78, s * 0.5 + s1 * 0.5)); }
     return c * (1.0 - 0.25 * near * over(abs(fract(p.y * 0.0 + p.x / (R * 0.62)) - 0.5) * R * 0.62 - 0.004, a)); }
   bool small = uFrame.z > 8.5; if (small) gloss = 1.6; vec3 c = scheme(p, part, a / R); if (uSpots > 0.5 && part > 0.4 && part < 0.6 && uFrame.z < 8.5 && abs(uFrame.z - 5.0) > 0.5) c = dapple(c, p / R, a / R); float lum = dot(c, vec3(0.3, 0.55, 0.15)), dark = 0.0;
   if (part > 0.4) { dark = 0.35 * near * over(abs(mod(p.y, 1.5) - 0.75) - (small ? 0.0022 : 0.004), a); if (small) { float v = p.y + p.x * 0.18; dark = max(dark, 0.22 * near * over(abs(mod(v, 0.52) - 0.26) - 0.0015, a)); dark += 0.16 * smoothstep(0.003, 0.0008, a) * smoothstep(0.0045, 0.0022, length(vec2(abs(mod(v, 0.52) - 0.26) - 0.013, mod(p.x, 0.028) - 0.014))); } return c * (1.0 - dark); }
@@ -588,6 +605,7 @@ vec3 fuselage(vec2 p, vec2 side, inout float gloss, inout float glow) {
     dark += 0.22 * smoothstep(uFrame.y + R * 0.9, uFrame.y, p.x) * leak;
   }
   dark += 0.13 * smoothstep(-0.35, -1.0, p.y / R) * texture(uNoise, vec2(p.x / 34.0, p.y / 5.0)).r;
+  if (part < 0.1 && !small && uWear > 0.0) c = wear(c, p, side, a);
   if (part < 0.1) {
     float open = 1.0; vec3 mark = lum > 0.45 ? vec3(0.28, 0.30, 0.33) : vec3(0.86);
     bool biz = uFrame.z > 8.5; for (int i = 0; i < 8; i++) { vec4 q = uDoor[i]; if (biz && i == 0 && side.x < 0.5 || uFrame.z > 9.5 && i == 1 && side.x > 0.5) continue; vec2 o = p - q.xy; if (abs(o.x) > 1.2 || abs(o.y) > 1.6) continue; float d = rbox(o, q.zw, 0.17); if (!biz || i == 0) open *= smoothstep(0.10, 0.22, d); if (abs(uFrame.z - 5.0) > 0.5 && !biz) c = mix(c, mark, 0.8 * over(abs(d - 0.045) - 0.018, a)); if (biz && i == 0) { float n_ = fract(p.y * 9.0); dark = max(dark, 0.30 * near * over(abs(d - 0.045) - 0.0015, a)); vec2 g = o - vec2(-q.z * 0.55, 0.02); float box_ = rbox(g, vec2(0.085, 0.035), 0.012); c = mix(c, vec3(0.60, 0.62, 0.64), over(box_, a)); dark = max(dark, 0.6 * over(abs(box_) - 0.0025, a)); dark = max(dark, 0.5 * over(rbox(g, vec2(0.06, 0.009), 0.006), a)); for (int e = -1; e < 2; e += 2) dark = max(dark, 0.45 * near * over(abs(rbox(o - vec2(q.z + 0.012, float(e) * q.w * 0.55), vec2(0.02, 0.05), 0.006)) - 0.002, a)); }
@@ -668,7 +686,10 @@ vec3 wingSkin(vec2 p, vec3 k, inout float gloss, inout float shine) {
     if (st > 8.5 || light_) { float m = light_ ? 0.60 : 1.05, r = min(min(abs(p.y - 0.15), abs(p.y - 0.38)), abs(p.y - 0.62)), e = abs(mod(p.x, m) - m * 0.5); line = max(line, 0.55 * over(e - 0.002, ax) * step(0.05, p.y)); line += 0.5 * smoothstep(0.005, 0.0015, ax) * step(e, 0.018) * step(0.008, e) * smoothstep(0.36, 0.2, abs(fract(p.y * (light_ ? 50.0 : 90.0)) - 0.5)); vec2 g = vec2(mod(p.x, m * 2.0) - m, (p.y - 0.30) * (light_ ? 1.6 : 2.2)); if (up > 0.5) line = max(line, 0.8 * over(abs(length(g) - 0.055) - 0.003, ax) * step(p.x, st > 9.5 || light_ ? 3.2 : 8.0)); c *= 0.95 + 0.09 * texture(uNoise, p * vec2(0.13, 0.9)).r; return c * (1.0 - 0.34 * near * min(line, 1.2)); }
     float bay = floor((p.x + 1.05) / 2.1), h = hash(vec2(bay, floor(p.y * 3.0) + up * 9.0)); c *= 1.0 + 0.035 * (h - 0.5); vec2 e = vec2(abs(mod(p.x, 2.1) - 1.05), min(abs(p.y - 0.15), abs(p.y - 0.62)));
     line += 0.45 * smoothstep(0.006, 0.002, ax) * step(e.x, 0.045) * step(0.014, e.x) * smoothstep(0.36, 0.2, abs(fract(p.y * 90.0) - 0.5)) * step(0.15, p.y) * step(p.y, 0.62); line = max(line, 0.5 * over(abs(p.y - 0.38) - 0.0010, ay) * step(up, 0.5)); line = max(line, up * 0.8 * over(abs(abs(p.y - 0.665) - 0.045) - 0.0014, ay)); line = max(line, up * 0.8 * over(abs(mod(p.x + 0.4, 2.0) - 1.0) - 0.006, ax) * step(abs(p.y - 0.665), 0.045));
-    c *= 1.0 - 0.10 * smoothstep(0.45, 0.85, texture(uNoise, vec2(p.x * 0.8, p.y * 0.35 + up * 0.5)).r) * smoothstep(0.1, 0.7, p.y); }
+    c *= 1.0 - 0.10 * smoothstep(0.45, 0.85, texture(uNoise, vec2(p.x * 0.8, p.y * 0.35 + up * 0.5)).r) * smoothstep(0.1, 0.7, p.y);
+    // fluid that weeps out of the hinges, and paint worn through behind the slats
+    float cell_ = floor(p.x / 1.4), h4 = hash(vec2(cell_, 5.0 + up)), o4 = abs(p.x - (cell_ + 0.25 + 0.5 * h4) * 1.4), t4 = p.y - (up > 0.5 ? 0.71 : 0.60); c *= 1.0 - uWear * 0.42 * step(0.45, h4) * step(0.0, t4) * smoothstep(0.05 + 0.25 * t4, 0.0, o4) * exp(-t4 * 5.0);
+    c = mix(c, vec3(0.50, 0.51, 0.52), uWear * 0.5 * near * smoothstep(0.17, 0.10, p.y) * smoothstep(0.68, 0.76, texture(uNoise, p * vec2(3.5, 9.0)).r)); }
   c *= 0.95 + 0.09 * texture(uNoise, p * vec2(0.13, 0.9)).r; return c * (1.0 - 0.34 * near * min(line, 1.2));
 }
 #endif
@@ -712,7 +733,7 @@ void main() {
   if (kind == 9.0 && uLivery.a > 0.0) base = pow(uLivery.rgb * 0.8, vec3(2.2));
   if (kind == 8.0) base = pow(uLivery.rgb, vec3(2.2));
   if (kind == 4.0) { color = pack(base * (0.35 + 3.0 * uNight), km); return; }
-  if (kind == 7.0) { vec4 q7 = texture(uSkin, vUv); if (q7.a < 0.4) discard; vec3 t = pow(q7.rgb, vec3(2.2)); color = pack(t * (sunAt(uEye.y, mu) * max(dot(n, uSun), 0.0) + skyFill(mu) * 0.7 + 0.55 * uNight), km); return; }
+  if (kind == 7.0) { vec4 q7 = texture(uSkin, vUv); if (q7.a < 0.4) discard; vec3 t = pow(q7.rgb, vec3(2.2)); color = pack(t * (sunAt(uEye.y, mu) * max(dot(n, uSun), 0.0) + skyFill(mu) * 0.7 + 0.55 * uNight + uCabin), km); return; }
   vec2 p = uEye.xz + vRel.xz / 1000.0;
   vec3 light = sunAt(uEye.y + vRel.y / 1000.0, mu) * smoothstep(-0.02, 0.05, mu) * cloudShade(p, uEye.y + vRel.y / 1000.0 + dot(vRel.xz, vRel.xz) / 1.2742e10, mu) * (kind == 11.0 ? 1.0 : sunlit(vRel, n));
   float ndl = max(dot(n, uSun), 0.0), hemi = n.y * 0.5 + 0.5; if (kind == 11.0) { ndl = 0.35 * abs(dot(n, uSun)); hemi = 0.5; } // both faces of a clear canopy catch the light, so no seam where the far side turns away
@@ -724,6 +745,7 @@ void main() {
   dusk = mix(0.75, 0.16, smoothstep(0.3, 0.9, n.y));
 #endif
   vec3 c = base * (light * ndl * 1.9 + (mix(uBelow, mix(vec3(dot(uSkyTone, vec3(0.3, 0.5, 0.2))), uSkyTone, 0.5), smoothstep(0.1, 0.85, hemi)) * 1.1 * (1.0 - 0.5 * uNight * smoothstep(0.4, 0.95, n.y)) + sunAt(uEye.y, mu) * max(mu, 0.0) * vec3(0.10, 0.09, 0.075) * (1.0 - hemi * 0.6)) + fireOn(vRel) * max(dot(n, normalize(uFire.xyz - vRel)), 0.0) * 0.7 + vec3(1.0, 0.8, 0.55) * uNight * 0.05 * dusk * exp(-max(vRel.y + uEye.y * 1000.0 - 60.0, 0.0) * 0.02));
+  if (uNight > 0.0 && km < 2.5) c += base * floodOn(vRel, n) * 0.6;
   vec3 h = normalize(view + uSun);
   float ndv = max(dot(n, view), 0.0), nh = max(dot(n, h), 0.0), fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0), a2 = 0.02, dn = nh * nh * (a2 - 1.0) + 1.0;
   c += light * a2 / (dn * dn) * 0.06 * ndl * gloss;

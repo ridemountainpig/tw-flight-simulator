@@ -41,7 +41,9 @@ export class Systems {
   pumps: any;
   hyd: any;
   fired: any;
-  fail: {};
+  fail: Record<string, boolean>;
+  /** Something struck the aircraft: seconds until the next thing gives way. */
+  hurt: number;
   starting: any;
   minutes: any;
   avionics: any;
@@ -160,6 +162,7 @@ export class Systems {
         fd: true,
         minutes: 0,
         fail: {},
+        hurt: 0,
         alerts: [],
         fired: Array(n).fill(false),
         apuFire: false,
@@ -170,6 +173,7 @@ export class Systems {
         brakeTemp: 40,
         oat: 22,
       };
+    if (this.f) this.f.gearJam = this.f.gravity = false;
     // the generator buttons of an Airbus stay in when it is parked, so the engines take over the supply by themselves
     // the switches of a flight deck hold on to these lists, so a new flight refills them instead of making new ones
     for (const k in fresh) {
@@ -226,6 +230,9 @@ export class Systems {
       T = f.type;
     this.minutes += dt / 60;
     f.powered = this.hydraulics;
+    f.gearJam = !!this.fail.gear;
+    if (f.onGround && !this.fail.gear) f.gravity = false;
+    if (this.hurt > 0 && (this.hurt -= dt) <= 0) this.fail.hyd = true;
     if (T.mil && this.doorsWant !== null) {
       this.doors = move(this.doors, this.doorsWant, dt / 6);
       if (this.doors === this.doorsWant) this.doorsWant = null;
@@ -299,8 +306,9 @@ export class Systems {
     if (f.braking > 0.1 && f.gs > 5) this.brakeTemp += f.braking * f.gs * dt * 0.09;
     else this.brakeTemp += (this.oat + 15 - this.brakeTemp) * dt * 0.002;
     const h = T.heli ? 0 : Math.max(0, f.altitude),
-      packs = this.packs.some(Boolean) && this.air;
+      packs = this.packs.some(Boolean) && this.air && !this.fail.press; // a hole lets out more than the packs bring in
     this.cabinAlt += clamp((packs ? Math.min(h * 0.19, 2438) : h) - this.cabinAlt, -8 * dt, (packs ? 3 : 25) * dt);
+    this.cabinAlt = Math.min(this.cabinAlt, h); // relief valves let the outside air in
     this.pressure = clamp(((h - this.cabinAlt) / 12000) * 8.6, 0, 8.6);
     if (this.auto) this.page = this.pageFor();
     this.watch();
@@ -381,6 +389,8 @@ export class Systems {
       (T.mil ? f.ias < 98 : f.controls.flaps >= (T.turbo ? 2 : T.light ? T.flapName.length - 1 : 3))
     )
       A.push([3, 'L/G GEAR NOT DOWN', []]);
+    if (this.fail.gear && !T.fixedGear && f.controls.gear && f.gear < 0.95 && !f.onGround)
+      A.push([3, 'L/G NOT DOWNLOCKED', f.gravity ? ['L/G GRVTY ... WAIT'] : ['L/G LEVER ... DOWN', 'L/G GRVTY EXTN ... DOWN']]);
     if ((this.fail as any).hyd) A.push([2, 'HYD G SYS LO PR', ['SPOILERS ... SLOW', 'MAX SPEED ... 320/.77']]);
     if ((this.fail as any).elec)
       A.push([

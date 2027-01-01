@@ -184,6 +184,8 @@ export class Terrain {
       uLampDir: vec(0, 0, 1),
       uLamp: num(0),
       uFire: { value: new THREE.Vector4() },
+      uFlood: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },
+      uFloodAim: { value: Array.from({ length: 12 }, () => new THREE.Vector2()) },
       uShade0: num(null),
       uShade1: num(null),
       uShadeM0: M4(),

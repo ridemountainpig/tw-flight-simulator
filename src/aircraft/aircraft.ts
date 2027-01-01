@@ -85,7 +85,7 @@ function build(type: AircraftType, lite: boolean) {
           const l =
             type.turbo && !type.light && !front
               ? sideLeg(type, x)
-              : leg(type.turbo && !type.light ? { ...type, legTop: -1.12 } : type, x, z as any, front as any, low);
+              : leg(type.turbo && !type.light ? { ...type, legTop: -1.12 } : type, x, z as any, front as any, low, !lite);
           return {
             x,
             z,
@@ -203,6 +203,7 @@ export class Aircraft {
             uNace: { value: V(...((F.name ?? [0, 1, 1]) as [number, number, number])) },
             uDecal: { value: m.decal },
             uSpots: { value: m.lite ? 0 : 1 },
+            uWear: { value: 0.6 },
           }
         : {}),
     };

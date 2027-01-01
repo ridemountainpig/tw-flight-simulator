@@ -1015,8 +1015,121 @@ export function surfaces(G, half) {
   return out;
 }
 
+/** A hose hanging in a bow through three points. */
+function hose(S: Shape, a: number[], b: number[], c: number[], r: number, n = 8) {
+  let p = a;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n,
+      q = a.map((v, k) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[k] + t * t * c[k]);
+    S.tube(p, q, r, r, 6, false);
+    p = q;
+  }
+}
+/** What is bolted to a leg: gland nut, clamps, manifold, looms, and at each wheel the brake pack with its pistons, hose and torque rod. */
+function plumbing(
+  S: Shape,
+  o: { R: number; w: number; gap: number; len: number; axles: number[]; front: boolean; side: number; lone: number; fork: boolean },
+) {
+  const { R, w, gap, len, axles, front, side, lone, fork } = o,
+    r = R * 0.27,
+    steel = '#c4c9cb',
+    rubber = '#1c1e20';
+  // rings around the cylinder that hold the lines, and the worn paint at its foot
+  for (const k of [0.14, 0.27, 0.4])
+    S.look('#8d9396', 0)
+      .tube([0, -len * k - R * 0.03, 0], [0, -len * k + R * 0.03, 0], r * 1.09, r * 1.09, 18)
+      .box(R * 0.3, R * 0.06, R * 0.1, 0, -len * k - R * 0.03, r * 1.05);
+  if (!fork)
+    S.look('#6d6a62', 0)
+      .tube([0, -len * 0.56, 0], [0, -len * 0.575, 0], R * 0.2, R * 0.2, 18)
+      .look('#b9a24a', 0)
+      .tube([0, -len * 0.495, 0], [0, -len * 0.507, 0], R * 0.315, R * 0.315, 18);
+  // valve block and junction box
+  S.look('#596065', 0)
+    .box(R * 0.34, R * 0.3, R * 0.16, 0, -len * 0.34, r + R * 0.06)
+    .look('#33383c', 0)
+    .box(R * 0.2, R * 0.24, R * 0.14, -side * r * 0.9, -len * 0.24, -r * 0.8)
+    .look('#c8412c', 0)
+    .box(R * 0.1, R * 0.05, R * 0.02, 0, -len * 0.31, r + R * 0.15);
+  for (const k of [-1, 0, 1])
+    S.look(steel, 0).tube([k * R * 0.1, -len * 0.34, r + R * 0.1], [k * R * 0.1, -len * 0.34, r + R * 0.19], R * 0.03, R * 0.03, 6);
+  // bright metal pipes down the cylinder
+  for (const [x, c] of [
+    [-0.18, '#a9b0b3'],
+    [-0.24, '#a9b0b3'],
+    [0.2, '#8c7a3d'],
+  ] as [number, string][])
+    S.look(c, 0).tube([x * R, -len * 0.02, -r * 0.85], [x * R, -len * 0.5, -r * 0.85], R * 0.022, R * 0.022, 6);
+  if (front) {
+    // steering actuators, tow lugs and the spray flap's bar
+    if (!fork)
+      for (const q of [1, -1])
+        S.look('#aeb4b7', 0)
+          .tube([q * R * 0.36, -len * 0.44, -R * 0.3], [q * R * 0.36, -len * 0.44, R * 0.18], R * 0.085, R * 0.085, 12)
+          .look('#dfe3e4', 13)
+          .tube([q * R * 0.36, -len * 0.44, R * 0.18], [q * R * 0.3, -len * 0.44, R * 0.36], R * 0.045, R * 0.045, 10)
+          .look('#b03a2a', 0)
+          .tube([q * R * 0.14, -len * 0.93, R * 0.2], [q * R * 0.14, -len * 0.93, R * 0.36], R * 0.06, R * 0.045, 8);
+    return;
+  }
+  for (const a of axles)
+    for (const q of lone ? [1] : [1, -1]) {
+      const c = lone || q * gap,
+        i = lone ? -side : -q,
+        n = 6,
+        at = (k: number) => c + i * w * k;
+      // the pack: stator and rotor discs inside the rim, the carrier that holds them, and a ring of pistons
+      for (let k = 0; k < 4; k++)
+        S.look(k % 2 ? '#2b2a29' : '#4a4644', 3).tube(
+          [at(0.1 + k * 0.085), -len, a],
+          [at(0.17 + k * 0.085), -len, a],
+          R * (k % 2 ? 0.46 : 0.49),
+          R * (k % 2 ? 0.46 : 0.49),
+          22,
+        );
+      S.look('#7a7468', 0).tube([at(0.45), -len, a], [at(0.54), -len, a], R * 0.44, R * 0.4, 22);
+      for (let k = 0; k < n; k++) {
+        const t = (k / n) * 6.2832 + 0.3,
+          y = -len + Math.sin(t) * R * 0.32,
+          z = a + Math.cos(t) * R * 0.32;
+        S.look('#a7a294', 0).tube([at(0.54), y, z], [at(0.66), y, z], R * 0.066, R * 0.06, 9);
+      }
+      const y1 = -len + R * 0.34,
+        z1 = a + (a > 0 ? -1 : 1) * R * 0.12;
+      S.look('#c1c6c8', 0).tube([at(0.62), -len + R * 0.3, a], [at(0.62), -len + R * 0.2, a ? a * 0.3 : -R * 0.5], R * 0.045, R * 0.045, 8);
+      S.look(rubber, 3);
+      hose(S, [at(0.66), y1, z1], [at(0.95), -len + R * 0.9, a * 0.6], [i * -0.12 * R, -len * 0.8, R * 0.2], R * 0.03);
+      hose(S, [at(0.66), y1 - R * 0.12, z1], [at(0.9), -len + R * 0.6, a * 0.5], [i * -0.2 * R, -len * 0.82, -R * 0.1], R * 0.022);
+    }
+}
+/** The open bay of the nose wheel: dark, with frames, pipes and a loom, laid just below the skin. */
+function bay(D: Shape, R: number, drop: number, small: boolean) {
+  const w = R * (small ? 0.8 : 1.0),
+    front = R * (small ? 0.75 : 0.95),
+    back = -R * (small ? 1.15 : 1.6),
+    y = -drop - 0.012;
+  D.look('#15171a', 3).quad([-w, y, back], [w, y, back], [w, y, front], [-w, y, front]);
+  D.look('#0a0b0c', 3).quad(
+    [-w * 0.72, y - 0.004, back * 0.86],
+    [w * 0.72, y - 0.004, back * 0.86],
+    [w * 0.72, y - 0.004, front * 0.8],
+    [-w * 0.72, y - 0.004, front * 0.8],
+  );
+  for (let i = 0; i < 6; i++) {
+    const z = back + ((front - back) * (i + 0.5)) / 6;
+    D.look('#6f7358', 0).box(w * 2, 0.012, R * 0.05, 0, y - 0.016, z);
+  }
+  for (const [x, c, r] of [
+    [-0.86, '#a9b0b3', 0.022],
+    [-0.8, '#a9b0b3', 0.022],
+    [0.84, '#8c7a3d', 0.028],
+    [0.76, '#26282a', 0.034],
+  ] as [number, string, number][])
+    D.look(c, 0).tube([x * w, y - 0.02, back * 0.96], [x * w, y - 0.02, front * 0.94], R * r, R * r, 6);
+  for (const x of [w, -w]) D.look('#c9cdcf', 0).tube([x, y + 0.004, back], [x, y + 0.004, front], R * 0.03, R * 0.03, 6);
+}
 /** One landing gear leg: fixed part, wheel and doors. Origin at the top of the leg. */
-export function leg(type: AircraftType, x: number | boolean, z: number, front: boolean, low: number) {
+export function leg(type: AircraftType, x: number | boolean, z: number, front: boolean, low: number, fine = false) {
   const T = type,
     R = front ? T.noseTyre[0] : T.tyre[0],
     w = front ? T.noseTyre[1] : T.tyre[1],
@@ -1126,6 +1239,7 @@ export function leg(type: AircraftType, x: number | boolean, z: number, front: b
         for (const q of [1, -1])
           S.look('#5f5a55', 0).tube([q * (gap - w * 0.44), -len, a], [q * (gap - w * 0.05), -len, a], R * 0.42, R * 0.42, 18);
     }
+  if (fine) plumbing(S, { R, w, gap, len, axles, front, side: s, lone, fork });
   // Tyre with a rounded shoulder and tread grooves, and a dished rim
   for (const q of lone ? [1] : [1, -1]) {
     const c = lone || q * gap,
@@ -1161,7 +1275,10 @@ export function leg(type: AircraftType, x: number | boolean, z: number, front: b
     for (const [L, look] of [
       [P, ['#1d1e20', 3]],
       [M, ['#d4d8da', 0]],
-      [M.map(([a, b]) => [-a, b]), ['#a7acaf', 0]],
+      [
+        M.map(([a, b]) => [-a, b]).slice(0, fine && !front && !T.biz ? 4 : undefined),
+        [fine ? '#8a8780' : '#a7acaf', 0],
+      ] /* open on the side of the brake, and dusty */,
     ]) {
       W.look(...(look as [any, any]));
       sheet(W, n, L.length - 1, (u, v) => {
@@ -1221,6 +1338,19 @@ export function leg(type: AircraftType, x: number | boolean, z: number, front: b
         5,
       );
     D.look(steel, 0).tube([at, -h * 0.45, 0], [at - f * R * 0.6, -h * 0.2, 0], 0.025 * k, 0.025 * k, 6);
+    if (fine) {
+      // stiffeners on the inner face, hinges and the red edge that warns of it
+      const y = at - f * 0.012 * k;
+      for (const v of [0.2, 0.42, 0.64, 0.86]) {
+        const e = at + f * 0.1 * Math.sin(Math.PI * v) * h * 0.5 - f * 0.014 * k,
+          g = d * 0.46 * (1 - 0.12 * v);
+        D.look('#b9b6a4', 0).tube([e, -v * h, g], [e, -v * h, -g], 0.018 * k, 0.018 * k, 6);
+      }
+      for (const q of [0.3, -0.3]) D.look('#c3c0ad', 0).tube([y, -h * 0.03, q * d], [y, -h * 0.95, q * d * 0.9], 0.014 * k, 0.014 * k, 6);
+      for (const q of [0.38, 0, -0.38])
+        D.look('#7d8386', 0).tube([y, -0.01, q * d - 0.05 * k], [y, -0.01, q * d + 0.05 * k], 0.035 * k, 0.035 * k, 8);
+      D.look('#b8392b', 0).tube([at + f * 0.015, -h, d * 0.43], [at + f * 0.015, -h, -d * 0.43], 0.012 * k, 0.012 * k, 5);
+    }
   };
   const drop = top - low;
   if (front) {
@@ -1229,6 +1359,7 @@ export function leg(type: AircraftType, x: number | boolean, z: number, front: b
       skin(R * (T.turbo && T.light ? 0.8 : 1.45), R * (T.turbo && T.light ? 1.9 : 2.5), 0, q);
       D.pop();
     }
+    if (fine) bay(D, R, Math.max(0, drop), !!(T.turbo && T.light));
   } else {
     D.push(s * R * 0.62, -len * 0.06, 0, 0, 0, s * 0.04);
     skin(len * 0.6, R * (T.bogie > 2 ? 4.6 : bogie ? 3.1 : 2.1), 0, s);

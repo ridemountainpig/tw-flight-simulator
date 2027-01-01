@@ -287,6 +287,8 @@ export interface FlightOptions {
   job?: any;
   home?: boolean;
   /** Waypoints chosen by the player. */ via?: { x: number; z: number; n?: number }[];
+  /** Set while the flight goes on from where this aircraft was left. */
+  kept?: string;
 }
 /** `i` is an index into WEATHER; wind in knots, from in degrees. */
 export interface Weather {
