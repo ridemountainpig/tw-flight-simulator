@@ -48,6 +48,10 @@ export interface Region {
   inside: [number, number, number, number];
   loading: string;
   name: string;
+  /** The country, in front of the airports of another map. */
+  land: string;
+  /** One airport with its longitude and latitude, to tell how far the other maps are. */
+  anchor: [string, number, number];
   edge: [string, string];
   /** Whether the challenges, events, lessons and career are made for this map. */
   games: boolean;
@@ -110,6 +114,8 @@ const REGIONS: Record<RegionId, Region> = {
     inside: [-148000, 148000, -148000, 228000],
     loading: tr('載入台灣地形'),
     name: tr('台灣'),
+    land: tr('台灣'),
+    anchor: ['RCTP', 121.2328, 25.0777],
     edge: [tr('這裡只有台灣和周圍海面，再過去沒有地形。'), tr('轉回台灣的方向。')],
     games: true,
   },
@@ -140,15 +146,42 @@ const REGIONS: Record<RegionId, Region> = {
     inside: [-148000, 148000, -148000, 148000],
     loading: tr('載入關東地形'),
     name: tr('關東'),
+    land: tr('日本'),
+    anchor: ['RJTT', 139.7811, 35.5533],
     edge: [tr('這裡只有關東和周圍海面，再過去沒有地形。'), tr('轉回東京的方向。')],
     games: false,
   },
 };
 export const REGION: Region = REGIONS[(window as any).region as RegionId] ?? REGIONS.tw;
+/** An airport on another map. Its place is where it would be if this map went on that far, so routes, distances and times to it are right. */
+export interface Overseas extends Port {
+  region: Region;
+  /** From its place on its own map to its place here. */
+  shift: [number, number];
+}
+/** Metres and direction along the shortest way between two points of longitude and latitude. */
+function away([, lonA, latA]: Region['anchor'], [, lonB, latB]: Region['anchor']): [number, number] {
+  const r = Math.PI / 180,
+    [a, b, d] = [latA * r, latB * r, (lonB - lonA) * r],
+    y = Math.sin(d) * Math.cos(b),
+    x = Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d);
+  return [6371000 * Math.atan2(Math.hypot(x, y), Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(d)), Math.atan2(y, x)];
+}
+export const OVERSEAS: Overseas[] = Object.values(REGIONS)
+  .filter((r) => r !== REGION)
+  .flatMap((region) => {
+    const [l, h] = away(REGION.anchor, region.anchor),
+      at = (r: Region) => r.ports.find((p) => p.icao === r.anchor[0]),
+      a = at(REGION),
+      b = at(region),
+      shift: [number, number] = [a.x + Math.sin(h) * l - b.x, a.z - Math.cos(h) * l - b.z];
+    return region.ports.map((p) => ({ ...p, x: p.x + shift[0], z: p.z + shift[1], region, shift }));
+  });
+export const overseas = (icao: string) => OVERSEAS.find((p) => p.icao === icao);
 /** The regions to choose from. */
 export const CHOICES: [RegionId, string][] = [
   ['tw', tr('台灣')],
   ['jp', tr('關東試飛')],
 ];
 /** Settings that only make sense on one map are kept under their own name. Those of Taiwan keep the name they always had. */
-export const own = (key: string) => (REGION.id === 'tw' ? key : `${key}-${REGION.id}`);
+export const own = (key: string, id = REGION.id) => (id === 'tw' ? key : `${key}-${id}`);

@@ -3022,5 +3022,13 @@
 "蘆之湖":"Lake Ashi",
 "伊豆大島":"Izu Oshima",
 "房總半島野島埼":"Cape Nojima",
-"川越":"Kawagoe"
+"川越":"Kawagoe",
+"日本":"Japan",
+"已經在海上，跳到{0}近海，略過中間 {1} 公里":"Over the sea. Skipping {1} km to the waters off {0}",
+"油量不夠飛到{0}，請返航":"Not enough fuel to reach {0}. Please turn back",
+"瀏覽器不允許儲存資料，所以不能換到另一張地圖":"This browser does not allow saving data, so the flight cannot move to the other map",
+"飛往{0}":"Flying to {0}",
+"已飛過 {0} 公里海面，用掉 {1} 公斤油。自動駕駛開著，正飛往{2}":"Crossed {0} km of sea and burned {1} kg of fuel. The autopilot is on and flying to {2}",
+"飛往另一張地圖時不能改航點":"Waypoints cannot be changed while flying to another map",
+"{0}近海，準備下降（會扣掉途中的油量）":"Off the coast near {0}, ready to descend (uses the fuel for the way)"
 }

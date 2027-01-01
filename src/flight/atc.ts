@@ -466,7 +466,7 @@ export class ATC {
         );
     } else if (!f.onGround) {
       if (this.state === 'departed') add(tr('聯絡離場管制'), () => this.departure());
-      if (sim.arr) {
+      if (sim.arr && !sim.abroad) {
         if (!['approach', 'cleared'].includes(this.state))
           add(tr`要求 ${sim.arr.airport} ${sim.arr.name} 跑道 ILS 進場`, () => this.approach());
         if (this.state === 'approach') add(tr('回報進場，要求落地許可'), () => this.land());

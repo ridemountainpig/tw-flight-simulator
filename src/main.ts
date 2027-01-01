@@ -1,7 +1,7 @@
 // The simulator: one flight in one world, its controls, its loop and its events. Panels and menus are in ui.js.
 import { THREE, V, LITE, DEG, KT, FT, NM, clamp, mix, smooth, wrap, angle, hashText } from './core/core';
 import { BREEZE, Engine, NEXT, PATCHY, WEATHER, sunFor } from './render/engine';
-import { Terrain } from './world/terrain';
+import { Terrain, mapped } from './world/terrain';
 import { net } from './core/net';
 import { Airport, GroundPaint, AIRPORTS, airportData, at } from './world/airport';
 import { Aircraft, model } from './aircraft/aircraft';
@@ -23,8 +23,8 @@ import { Alerts } from './audio/alerts';
 import { commandCue, switchCue } from './audio/cues';
 import { Cameras, quick } from './render/cameras';
 import { Keeper } from './play/hangar';
-import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } from './play/play';
-import { REGION } from './core/region';
+import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook, openMap } from './play/play';
+import { REGION, overseas, type Overseas } from './core/region';
 import { PLACES, TOWERS } from './core/places';
 import { Mission } from './play/events';
 import { UI } from './ui/ui';
@@ -36,7 +36,7 @@ import { Names, locate } from './ui/names';
 import { Advisor } from './ui/advice';
 import { Tutor } from './play/tutor';
 import { Drill } from './play/drills';
-import type { AircraftType, AirportData, FlightOptions, RunwayEnd, Settings, Stand, Vec, Weather, World } from './core/domain';
+import type { AircraftType, AirportData, Crossing, FlightOptions, RunwayEnd, Settings, Stand, Vec, Weather, World } from './core/domain';
 import type { Sunbeam } from './cockpit/cabin';
 import { touch } from './cockpit/tablet';
 import { COMMA, label, tr } from './core/lang';
@@ -285,11 +285,21 @@ export class Sim {
     this.drill = new Drill(this);
     this.inputs();
     this.applyWeather(1);
+    const inbound = this.incoming();
     this.ui.ready();
     this.mode = 'menu';
     if (this.eased) this.note(tr('上次飛行中斷了，已改用省電畫質。可以在設定裡改回來。'), true, 8000);
     this.last = performance.now();
     if (!this.hold) requestAnimationFrame((t) => this.frame(t));
+    if (inbound) {
+      // the menu afterwards offers the flight back
+      Object.assign(this.ui.o, { type: inbound.type, livery: inbound.livery, from: inbound.to, to: inbound.cross.from });
+      Object.assign(this.ui.o, { runway: '', arrive: '', stand: '', via: [], home: false, kept: '' });
+      this.ui.last = inbound;
+      $('veil').hidden = true; // no menu comes first, so nothing else takes the cover away
+      await this.begin(inbound);
+      if ((this.mode as string) === 'fly') save.set('crossing', null);
+    }
   }
   /** A phone that runs out of memory closes the page without a word. A mark kept while flying tells the next start, which then takes the light picture quality. */
   guard() {
@@ -843,13 +853,22 @@ export class Sim {
       if (o.challenge) this.weather.from = wrap(d.ends[o.challenge.end].h / DEG + (o.challenge.from ?? 0));
       this.dep = d.ends.find((e) => e.name === o.runway) ?? this.active(d);
       this.arr = this.dest ? (this.dest.ends.find((e) => e.name === o.arrive) ?? this.active(this.dest)) : null;
-      const air = ['final', 'air', 'cruise', 'ils'].includes(o.start);
+      const air = ['final', 'air', 'cruise', 'ils', 'cross'].includes(o.start);
+      this.crossing = this.seaAt = 0;
+      this.dry = false;
+      this.origin = null;
       if (air && !this.arr) {
         this.dest = d;
         this.arr = this.dep;
       }
       f.fuel = clamp(o.fuel ?? T.fuelMax * (T.small ? 0.7 : T.wide ? 0.22 : 0.28), 0, T.fuelMax);
       this.keeper.begin(o.type, o.livery ?? 0, !o.challenge && !o.event && !o.lesson && !o.fail);
+      if (o.cross) {
+        this.keeper.begin(o.type, o.livery ?? 0, o.cross.keep);
+        this.keeper.base = o.cross.base;
+        f.worn = o.cross.worn;
+        this.keeper.look();
+      }
       f.payload = Math.min(o.payload ?? T.load ?? (T.maxLand - T.empty) * 0.5, T.maxTake - T.empty - f.fuel);
       this.callsign = o.callsign ?? ownCallsign(T);
       this.stand = this.goalStand = null;
@@ -868,7 +887,8 @@ export class Sim {
         f.controls.armed = !T.small && !T.turbo;
         this.ap.armedThr = !T.small;
         this.ap.sel.hdg = this.dep.h;
-      } else if (o.start === 'air' && o.event) {
+      } else if (o.cross) await this.comeIn(o);
+      else if (o.start === 'air' && o.event) {
         this.mission = new Mission(this, o.event);
         await this.mission.prepare((r: number, k: number) => this.ui.loading(tr('載入地形'), (r + k) / 4));
         this.ap.sel = { spd: f.ias, hdg: f.heading, alt: f.altitude, vs: 0 };
@@ -935,12 +955,20 @@ export class Sim {
         this.dest = d;
         this.arr = this.dep;
       }
-      this.planDefault(o.start, via);
-      if (this.plan && via.length)
+      this.planDefault(o.cross ? 'divert' : o.start, via);
+      const room = T.maxTake - T.empty;
+      if (this.plan && this.abroad) {
+        /* the long way comes first: what the fuel for it weighs is taken off the load */ f.fuel = clamp(
+          fuelFor(T, this.plan.length) * 1.4,
+          f.fuel,
+          Math.min(T.fuelMax, room),
+        );
+        f.payload = Math.min(f.payload, room - f.fuel);
+      } else if (this.plan && via.length)
         /* a long way round needs more than the usual fuel */ f.fuel = clamp(
           Math.max(f.fuel, fuelFor(T, this.plan.length) * 1.5),
           0,
-          Math.max(f.fuel, Math.min(T.fuelMax, T.maxTake - T.empty - f.payload)),
+          Math.max(f.fuel, Math.min(T.fuelMax, room - f.payload)),
         );
       if (this.plan && !air) {
         this.ap.plan = this.plan;
@@ -965,7 +993,7 @@ export class Sim {
       this.warn = '';
       this.reported = false;
       this.landings = 0;
-      this.flightMinutes = 0;
+      this.flightMinutes = o.cross?.min ?? 0;
       this.score = null;
       this.challenge = o.challenge ?? null;
       this.job = o.job ?? null;
@@ -999,9 +1027,17 @@ export class Sim {
       this.note(e.file ? tr`下載沒有完成（${e.message}），請檢查網路後再試一次` : tr('沒有載入成功，請再試一次'), true, 8000);
     }
   }
+  crossed(c: Crossing) {
+    this.note(
+      tr`已飛過 ${Math.round(c.skip / 1000)} 公里海面，用掉 ${Math.round(c.burn)} 公斤油。自動駕駛開著，正飛往${this.dest.short}`,
+      false,
+      8000,
+    );
+  }
   startHint(o: FlightOptions) {
     const T = this.f.type;
     if (this.mission || this.lesson || this.challenge) return;
+    if (o.cross) return this.crossed(o.cross);
     this.note(
       o.start === 'runway'
         ? T.heli
@@ -1033,7 +1069,7 @@ export class Sim {
     const P = new Plan(
       this.terrain,
       this.f.type,
-      this.airport?.d ?? dest,
+      this.origin ?? this.airport?.d ?? dest,
       ['ils', 'final', 'cruise', 'air', 'divert'].includes(start) ? null : this.dep,
       dest,
       arr,
@@ -1052,6 +1088,7 @@ export class Sim {
   /** Why the waypoints cannot be changed now, or nothing when they can. */
   get fixedRoute(): string {
     if (this.lesson || this.challenge || this.mission || this.job || this.drill.on) return tr('這個活動的航路是固定的');
+    if (this.abroad) return tr('飛往另一張地圖時不能改航點');
     if (['landed', 'taxiin'].includes(this.atc.state)) return tr('已經降落，不能再改航點');
     if (!this.f.onGround && (this.plan?.phase === 'approach' || this.ap.appr)) return tr('已經開始進場，不能再改航點');
     return '';
@@ -1136,7 +1173,139 @@ export class Sim {
       .map((q) => ({ ...q[1], seen: false }));
   }
   /** Skips ahead to a part of the flight. */
+  /** Seconds until the flight is taken to the other map, or 0. */
+  crossing = 0;
+  seaAt = 0;
+  /** Too little fuel to get there. */
+  dry = false;
+  /** The airport this flight came from, when that is on another map. */
+  origin: AirportData = null;
+  /** The destination, when it is on another map. */
+  get abroad() {
+    return this.dest ? overseas(this.dest.icao) : undefined;
+  }
+  /** On the way to another map: level over the sea, or near the edge of this one, the part without ground is left out. */
+  outbound(dt: number) {
+    const f = this.f,
+      to = this.abroad;
+    if (!to || f.onGround || f.crashed) return (this.crossing = 0);
+    if (this.crossing > 0) {
+      this.crossing -= dt;
+      if (this.crossing <= 0) this.cross();
+      return;
+    }
+    if (this.time < this.seaAt) return;
+    this.seaAt = this.time + 1;
+    const [x, , z] = f.p,
+      a = AIRPORTS.find((q) => q.icao === this.opt.from),
+      left = hyp(to.x - x, to.z - z),
+      level = this.plan && f.altitude > this.plan.cruise - 200 && hyp(a.x - x, a.z - z) > 60000 && this.terrain.wet(x, z);
+    // flying off the map on the other side is no way to get there
+    if (left > hyp(to.x - a.x, to.z - a.z) - 20000 || !(level || !mapped(x, z, 14000)) || !this.fuelled(to)) return;
+    this.crossing = 4;
+    this.hint(tr`已經在海上，跳到${to.short}近海，略過中間 ${Math.round(this.gap(to) / 1000)} 公里`, false, 5000);
+  }
+  /** Metres left out on the way there. */
+  gap(to: Overseas) {
+    return Math.max(0, hyp(to.x - this.f.p[0], to.z - this.f.p[2]) - 200000);
+  }
+  /** Whether there is fuel for the part left out and the way in after it. */
+  fuelled(to: Overseas) {
+    const was = this.dry;
+    this.dry = this.f.fuel < fuelFor(this.f.type, this.gap(to) + 200000);
+    if (this.dry && !was) this.note(tr`油量不夠飛到${to.short}，請返航`, true, 6000);
+    return !this.dry;
+  }
+  /** Writes down the flight and opens the other map, where boot() goes on with it. */
+  cross() {
+    const f = this.f,
+      T = f.type,
+      to = this.abroad;
+    this.crossing = 0;
+    if (!to || !this.fuelled(to)) return;
+    const skip = this.gap(to),
+      burn = fuelFor(T, skip),
+      min = skip / (T.turbo ? 130 : 230) / 60,
+      w = this.weather,
+      hour = (((this.minuteOfDay + min) / 60 + to.region.zone - REGION.zone) % 24) + 24,
+      o: FlightOptions = {
+        type: this.opt.type,
+        livery: this.opt.livery,
+        from: to.icao,
+        to: to.icao,
+        arrive: this.arr?.name,
+        start: 'cross',
+        state: 'ready',
+        weather: w.i,
+        wind: w.wind,
+        from_: w.from,
+        gust: w.gust,
+        hour: hour % 24,
+        fuel: f.fuel - burn,
+        payload: f.payload,
+        traffic: this.opt.traffic,
+        auto: this.pilot.full,
+        callsign: this.callsign,
+        fail: Object.keys(this.sys.fail).filter((k) => this.sys.fail[k]),
+        cross: {
+          from: this.opt.from,
+          level: this.plan?.cruise ?? f.altitude,
+          min: this.flightMinutes + min,
+          skip,
+          burn,
+          squawk: this.squawk,
+          keep: this.keeper.on,
+          base: this.keeper.base,
+          worn: f.worn,
+        },
+      };
+    save.set('crossing', { at: Date.now(), region: to.region.id, tries: 0, o });
+    if (!save.get('crossing')) return this.note(tr('瀏覽器不允許儲存資料，所以不能換到另一張地圖'), true, 6000);
+    this.mode = 'load';
+    this.sound.mute(true);
+    this.ui.loading(tr`飛往${to.short}`);
+    openMap(to.region.id);
+  }
+  /** A flight on its way here from another map, when there is one. It is tried twice, in case the page is closed while it loads. */
+  incoming(): FlightOptions | null {
+    const c = save.get('crossing');
+    if (!c) return null;
+    const ok =
+      c.region === REGION.id && Date.now() - c.at < 600000 && c.tries < 2 && AIRPORTS.some((a) => a.icao === c.o?.from) && TYPES[c.o.type];
+    save.set('crossing', ok ? { ...c, tries: c.tries + 1 } : null);
+    return ok ? c.o : null;
+  }
+  /** Puts the aircraft where it comes in from another map: on the line to where it left, as far out as the map goes, and as high as the way down allows. */
+  async comeIn(o: FlightOptions) {
+    const f = this.f,
+      T = f.type,
+      a = AIRPORTS.find((q) => q.icao === o.to),
+      b = overseas(o.cross.from),
+      h = Math.atan2(b.x - a.x, -(b.z - a.z)),
+      on = (s: number) => [a.x + Math.sin(h) * s, a.z - Math.cos(h) * s];
+    let s = 40000;
+    while (s < 200000 && mapped(...(on(s + 5000) as [number, number]), 12000)) s += 5000;
+    const [x, z] = on(s),
+      y = Math.max(Math.min(o.cross.level, 600 + s * 0.05), this.terrain.ground(x, z) + 1500) + f.floor;
+    await this.terrain.settle(x, y, z, (r: number, k: number) => this.ui.loading(tr('載入地形'), (r + k) / 4));
+    const rho = Math.pow(1 - 2.2558e-5 * y, 5.2559) * 1.04;
+    f.flap = 0;
+    f.place(
+      [x, y, z],
+      h + Math.PI,
+      /* never above about Mach 0.78 */ Math.min(230, ((T.turbo ? 200 : y > 3048 ? 285 : 245) * KT) / Math.sqrt(rho)),
+      0,
+      { gear: false, throttle: 0.6 },
+    );
+    f.gear = 0;
+    Object.assign(this.sys.lights, { strobe: true, beacon: true });
+    Object.assign(this.ap, { on: true, lat: 'NAV', vert: 'ALT', managed: true, thr: true });
+    this.ap.sel = { spd: f.ias, hdg: f.heading, alt: f.altitude, vs: 0 };
+    this.squawk = o.cross.squawk;
+    this.origin = await airportData(o.cross.from);
+  }
   async travel(where, out?: number) {
+    if (where === 'sea') return this.cross();
     try {
       await this.jump(where, out);
     } catch (e) {
@@ -2396,6 +2565,7 @@ export class Sim {
         this.keeper.update(total);
         this.atc.update(dt);
         this.watchAirport();
+        this.outbound(dt);
         if (this.rate > 1 && !this.f.onGround && this.f.agl < 150 && this.f.v[1] < 0) this.setRate(1);
       } else if (this.paused) this.sys.update(0);
     } else this.time += dt;
@@ -2899,7 +3069,7 @@ export class Sim {
       logbook.add({
         at: Date.now(),
         type: f.type.short,
-        from: this.opt.from,
+        from: this.opt.cross?.from ?? this.opt.from,
         to: this.airport?.d.icao ?? '—',
         min: Math.round(this.flightMinutes),
         fpm: f.touch?.fpm ?? null,
