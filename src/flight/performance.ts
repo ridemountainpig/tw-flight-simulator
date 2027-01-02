@@ -74,5 +74,12 @@ export function landing(f: Flight, end: RunwayEnd, w: { wind: number; from: numb
     hw = counted(head),
     v = Math.max(10, f.speeds().ref * 1.02 - hw),
     a = surface(slick) * G * (T.prop ? 0.6 : 0.62) + 0.35;
-  return { need: ((T.prop ? 220 : 400) + v * 2 + (v * v) / (2 * a)) * 1.15, stop: 0, have: end.len, head, cross, wet: slick > 0.3 };
+  return {
+    need: ((T.prop ? 220 : 400) + v * 2 + (v * v) / (2 * a)) * 1.15,
+    stop: 0,
+    have: end.len - end.off,
+    head,
+    cross,
+    wet: slick > 0.3,
+  };
 }
