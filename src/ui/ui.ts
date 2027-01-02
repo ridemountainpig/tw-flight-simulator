@@ -352,6 +352,9 @@ export class UI {
   query: any;
   tipAt: any;
   replayAt: any;
+  /** What a replay has covered: the open sheet and the smoke in the air. */
+  behind: string | null = null;
+  kept: any[];
   was: string;
   mapAt: any;
   sized: boolean;
@@ -1892,7 +1895,15 @@ export class UI {
       return;
     }
     if (a === 'filmView') {
-      const l = ['chase', 'flyby', 'tower', 'wing', 'tail', 'gear', 'show'],
+      /* a light aircraft or a fighter has no window seat: its side view is from the cockpit, which a replay does not draw */ const l = [
+          'chase',
+          'flyby',
+          'tower',
+          ...(s.f.type.small ? [] : ['wing']),
+          'tail',
+          'gear',
+          'show',
+        ],
         n = l[(l.indexOf(s.cams.view) + 1) % l.length];
       return s.cams.set(n);
     }
@@ -2030,11 +2041,14 @@ export class UI {
     const s = this.sim,
       r = s.replay;
     if (r.f.length < 20) return;
+    /* the result of the flight comes back after the replay */ this.behind = this.sheetOpen ? $('sheet').innerHTML : null;
     this.closeSheet();
     this.closePanel();
     s.pause(true);
     $('note').classList.remove('on');
     this.was = s.cams.view;
+    this.kept = s.puffs.list;
+    s.filmed = null;
     this.replaying = true;
     this.rolling = true;
     this.replayAt = Math.max(r.start, r.end - 45);
@@ -2047,8 +2061,10 @@ export class UI {
     this.replaying = false;
     $('film').hidden = true;
     $('bar').hidden = false;
+    this.sim.puffs.list = this.kept ?? [];
     this.sim.view(this.was ?? 'cockpit');
-    this.quit();
+    if (this.behind) this.sheet(this.behind);
+    else this.quit();
   }
   photo() {
     const s = this.sim;

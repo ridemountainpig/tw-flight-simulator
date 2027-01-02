@@ -93,6 +93,8 @@ export class Sim {
   stick: { x: number; y: number; on: boolean; cx?: any; cy?: any };
   acc: number;
   replay: Replay;
+  /** The moment of a replay that was drawn last, and whether the aircraft was on the ground. */
+  filmed: { t: number; down: boolean } = null;
   said: Set<any>;
   squawk: string;
   qnh: number;
@@ -2295,10 +2297,25 @@ export class Sim {
         );
     }
   }
+  /** What belongs to a replay besides the aircraft: the clock of blinking lamps and water, and the smoke and vapour it left. Returns the seconds played since the last picture. */
+  rerun(f): number {
+    const was = this.filmed,
+      dt = was ? f.time - was.t : -1;
+    this.filmed = { t: f.time, down: f.onGround };
+    this.terrain.u.uTime.value = f.time % 3600;
+    if (dt < 0 || dt > 0.5) {
+      // begun, or moved to another moment
+      this.puffs.list = [];
+      return 0;
+    }
+    if (!dt) return 0;
+    if (f.onGround && !was.down && f.gs > 18 && !f.type.skids) this.smoke(f.p, f.type, f.heading, f.gs);
+    this.effects(dt, f);
+    return dt;
+  }
   /** Spray, contrails, vortices and reverse-thrust dust. */
-  effects(dt: number) {
-    const f = this.f,
-      T = f.type,
+  effects(dt: number, f: Flight = this.f) {
+    const T = f.type,
       P = this.puffs,
       r = Math.random,
       far = this.terrain.u.uWet.value;
@@ -2417,7 +2434,9 @@ export class Sim {
     this.delta = run ? dt * this.rate : this.mode === 'menu' ? dt : 0;
   }
   render(dt: number) {
-    const f = this.ui.replaying ? this.replay.at(this.ui.replayAt, this.f) : this.f,
+    const film = this.ui.replaying ? (this.replay.at(this.ui.replayAt, this.f) as any) : null,
+      f = film ?? this.f,
+      ran = film ? this.rerun(film) : this.delta,
       E = this.E,
       T = this.terrain;
     if (!this.plane || (this.mode !== 'fly' && !this.shown)) return;
@@ -2449,17 +2468,18 @@ export class Sim {
       (p as any).show(on);
       if (on) (p as any).put(eye, x, T.ground(x, z), z, 0.4);
     }
-    this.traffic.update(eye, this.delta);
+    if (film) this.traffic.rerun(eye, ran, film.time);
+    else this.traffic.update(eye, this.delta);
     if (this.mode === 'fly') this.ground.update(eye, this.delta);
     this.mission?.draw(eye);
     this.guide.update(eye, this.set.guide && !this.pilot.rest && f.onGround && !this.ui.replaying);
-    this.puffs.update(eye, this.delta, this.windAt([eye.x, eye.y, eye.z], true), E.day);
-    const L = this.mode === 'menu' ? { nav: 1, beacon: 0, strobe: 0, landing: 0 } : this.sys.dc ? this.sys.lights : {},
+    this.puffs.update(eye, ran, this.windAt([eye.x, eye.y, eye.z], true), E.day);
+    const L = this.mode === 'menu' ? { nav: 1, beacon: 0, strobe: 0, landing: 0 } : (film ?? this.sys).dc ? (film ?? this.sys).lights : {},
       inside = cam.cabin && !this.ui.replaying,
       seated = cam.window && !this.ui.replaying && this.mode === 'fly';
     if (seated) this.salon ??= new Salon(T, f.type, this, T.aniso);
     this.plane.show(!inside, true);
-    this.plane.cabin.value = this.sys.dc && !f.type?.small ? T.u.uNight.value : 0;
+    this.plane.cabin.value = (film ?? this.sys).dc && !f.type?.small ? T.u.uNight.value : 0;
     this.plane.pose(eye, f.p, f, L);
     const u = T.u;
     u.uLamp.value = (L.landing ? 1 : L.taxi ? 0.4 : 0) * clamp(u.uNight.value * 1.5 + (this.rain > 0 ? 0.2 : 0), 0, 1);

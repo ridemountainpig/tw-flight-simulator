@@ -1,8 +1,9 @@
 // Things to do: landing challenges, lessons, jobs, the preflight walk, replay and the logbook.
 import { DEG, KT, FT, NM, clamp, angle } from '../core/core';
 import { AIRPORTS } from '../world/airport';
-import type { Flight } from '../flight/physics';
+import { rotate, type Flight } from '../flight/physics';
 import type { AircraftType, AirportInfo } from '../core/domain';
+import { seen, type Plane, type Seen } from '../world/traffic';
 import type { Sim } from '../main';
 import { tr } from '../core/lang';
 const hyp = Math.hypot;
@@ -567,44 +568,90 @@ export function points(T: AircraftType) {
 }
 
 // ---------- replay ----------
+/** What a replay needs of a Flight besides its place and attitude. All of it changes evenly from one record to the next. */
+const EVEN = [
+    'gear',
+    'flap',
+    'spoil',
+    'steerAngle',
+    'nz',
+    'air',
+    'rev',
+    'ias',
+    'tas',
+    'gs',
+    'agl',
+    'temp',
+    'alpha',
+    'buffet',
+    'canopy',
+    'nr',
+    'coning',
+    'torque',
+    'lift',
+  ],
+  HANDS = ['roll', 'pitch', 'yaw', 'trim'],
+  ENGINE = ['n1', 'ab', 'np', 'p', 'pitchAt'],
+  LAMPS = ['nav', 'strobe', 'beacon', 'landing', 'taxi'],
+  /** Engine shafts and rotors count their angle up to here and begin again. */
+  TURN = Math.PI * 200;
+/** The last minutes of the flight, ten times a second. */
 export class Replay {
-  f: any[];
+  f: number[][];
+  /** The other aircraft, once a second. */
+  others: { t: number; at: Map<Plane, Seen> }[];
   t: number;
   last: number;
-  spun: any;
+  /** How far the wheels have turned since the start. Their own angle goes round more than once between two records. */
+  rolled: number;
   constructor() {
     this.clear();
   }
   clear() {
     this.f = [];
+    this.others = [];
     this.t = 0;
     this.last = -1;
+    this.rolled = 0;
   }
   record(sim: Sim, dt: number) {
+    const f = sim.f;
     this.t += dt;
+    this.rolled += (f.spun / (f.type.tyre?.[0] ?? 0.22)) * dt;
     if (this.t - this.last < 0.1) return;
     this.last = this.t;
-    const f = sim.f,
-      c = f.controls;
+    const L = sim.sys.lights;
     this.f.push([
       this.t,
       ...f.p,
       ...f.q,
-      f.gear,
-      f.flap,
-      f.spoil,
-      c.roll,
-      c.pitch,
-      c.yaw,
-      f.steerAngle,
-      f.onGround ? 1 : 0,
-      f.engines[0].n1,
-      f.ias,
-      f.nz,
-      f.air,
-      f.rev,
+      ...f.v,
+      this.rolled,
+      f.azimuth ?? NaN,
+      ...EVEN.map((k) => f[k] ?? NaN),
+      ...HANDS.map((k) => f.controls[k] ?? NaN),
+      ...f.press,
+      ...f.engines.flatMap((e) => [e.spin ?? NaN, ...ENGINE.map((k) => e[k] ?? NaN), +e.run, +e.fire]),
+      +f.onGround,
+      +(f.powered !== false),
+      +(f.stabAuto !== false),
+      +!!sim.sys.dc,
+      ...LAMPS.map((k) => +!!L[k]),
     ]);
     if (this.f.length > 9000) this.f.splice(0, 600);
+    const O = this.others,
+      was = O[O.length - 1];
+    if (was && this.t - was.t < 1) return;
+    while (O.length > 1 && O[1].t < this.start) O.shift();
+    O.push({
+      t: this.t,
+      at: new Map(
+        sim.traffic.list.map((q) => {
+          const old = was?.at.get(q);
+          return [q, q.parked && old && old[0] === q.p[0] && old[2] === q.p[2] ? old : seen(q)];
+        }),
+      ),
+    });
   }
   get start() {
     return this.f[0]?.[0] ?? 0;
@@ -616,43 +663,71 @@ export class Replay {
   at(t: number, f: Flight) {
     const F = this.f;
     if (F.length < 2) return f;
-    let a = 0,
-      b = F.length - 1;
-    while (b - a > 1) {
-      const m = (a + b) >> 1;
-      if (F[m][0] <= t) a = m;
-      else b = m;
-    }
-    const A = F[a],
-      B = F[b],
-      k = clamp((t - A[0]) / (B[0] - A[0] || 1), 0, 1),
-      L = (i: number) => A[i] + (B[i] - A[i]) * k;
+    const [A, B, k] = between(F, t, (r) => r[0]);
+    let n = 1;
+    const even = () => {
+        const a = A[n],
+          b = B[n++];
+        return Number.isNaN(a) ? undefined : a + (b - a) * k;
+      },
+      turn = () => {
+        const a = A[n],
+          b = B[n++];
+        return Number.isNaN(a) ? undefined : a + (b < a - TURN / 2 ? b + TURN - a : b - a) * k;
+      },
+      flag = () => A[n++] > 0,
+      some = (l: string[], read: () => any) => Object.fromEntries(l.map((name) => [name, read()])),
+      p = [even(), even(), even()];
     let s = 0;
     for (let i = 4; i < 8; i++) s += A[i] * B[i];
-    const q = [4, 5, 6, 7].map((i) => A[i] * (1 - k) + B[i] * k * (s < 0 ? -1 : 1)),
-      l = hyp(...q);
-    this.spun = (this.spun ?? 0) + 0.3;
-    const on = A[15] > 0;
+    const r = [4, 5, 6, 7].map((i) => A[i] * (1 - k) + B[i] * k * (s < 0 ? -1 : 1)),
+      l = hyp(...r),
+      q = r.map((v) => v / l) as Flight['q'];
+    n = 8;
+    const fwd = rotate(q, [0, 0, 1]);
     return {
-      p: [L(1), L(2), L(3)],
-      q: q.map((v) => v / l),
-      gear: L(8),
-      flap: L(9),
-      spoil: L(10),
-      controls: { roll: L(11), pitch: L(12), yaw: L(13) },
-      steerAngle: L(14),
-      onGround: on,
-      press: f.press.map(() => (on ? f.type.give : 0)),
-      spin: this.spun % 6.28,
-      engines: f.engines.map(() => ({ n1: L(16), spin: this.spun * 2 })),
-      nz: L(18),
-      air: L(19),
-      powered: true,
-      time: t,
-      ias: L(17),
       type: f.type,
+      mass: f.mass,
+      time: t,
+      p,
+      q,
+      fwd,
+      heading: (Math.atan2(fwd[0], -fwd[2]) + Math.PI * 2) % (Math.PI * 2),
+      v: [even(), even(), even()],
+      spin: even() % (Math.PI * 2),
+      azimuth: turn(),
+      ...some(EVEN, even),
+      controls: some(HANDS, even),
+      press: f.press.map(even),
+      engines: f.engines.map(() => ({ spin: turn(), ...some(ENGINE, even), run: flag(), fire: flag() })),
+      onGround: flag(),
+      powered: flag(),
+      stabAuto: flag(),
+      dc: flag(),
+      lights: some(LAMPS, flag),
     };
   }
+  /** Where one of the other aircraft was at a moment, or nothing if it was not there. */
+  seen(q: Plane, t: number): Seen | null {
+    const O = this.others;
+    if (O.length < 2) return seen(q);
+    const [A, B, k] = between(O, t, (r) => r.t),
+      a = A.at.get(q),
+      b = B.at.get(q);
+    if (!a || !b || a === b) return a && (b || k < 0.5) ? a : null;
+    return a.map((v, i) => (i === 10 ? v : v + (i === 3 ? angle(b[i] - v) : b[i] - v) * k));
+  }
+}
+/** The two records around a moment, and how far it is from the first to the second. */
+function between<R>(L: R[], t: number, when: (r: R) => number): [R, R, number] {
+  let a = 0,
+    b = L.length - 1;
+  while (b - a > 1) {
+    const m = (a + b) >> 1;
+    if (when(L[m]) <= t) a = m;
+    else b = m;
+  }
+  return [L[a], L[b], clamp((t - when(L[a])) / (when(L[b]) - when(L[a]) || 1), 0, 1)];
 }
 /** One line per flight, kept in the browser. */
 export const logbook = {
