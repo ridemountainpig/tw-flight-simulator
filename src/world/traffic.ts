@@ -93,7 +93,17 @@ export class Puffs {
     this.tone = { value: V(0.8, 0.8, 0.8) };
     this.mesh = new THREE.Points(
       g,
-      material(S.puffVertex, S.puffFragment, { ...terrain.u, uOrigin: { value: V() }, uPuff: this.tone }, OVER),
+      material(
+        S.puffVertex,
+        S.puffFragment,
+        { ...terrain.u, uOrigin: { value: V() }, uPuff: this.tone },
+        {
+          ...OVER,
+          // the alpha of the picture says how near a thing is: without it dark smoke would not show against the sky
+          blendSrcAlpha: THREE.OneFactor,
+          blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+        },
+      ),
     );
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 9e5;
