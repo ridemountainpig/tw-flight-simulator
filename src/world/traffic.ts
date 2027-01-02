@@ -1855,7 +1855,7 @@ export class Traffic {
 }
 
 /** Everyone else in the air or moving: the traffic, and the other fighter in a duel. */
-export const contacts = (sim): Plane[] => [...(sim.traffic?.list ?? []), ...(sim.mission?.foe ? [sim.mission.foe] : [])];
+export const contacts = (sim): Plane[] => [...(sim.traffic?.list ?? []), ...[sim.mission?.foe, sim.arms?.foe].filter(Boolean)];
 
 /** The player's turnaround: tug, bridge, fuel, catering, bags, power and the marshaller. */
 export class Ground {

@@ -8,6 +8,7 @@ import { VIEWS, quick } from '../render/cameras';
 import { RACES, PHOTOS, clock } from '../play/events';
 import { DUELS, type Duel } from '../play/duel';
 import { COMBATS } from '../play/combat';
+import { canArm } from '../play/armed';
 import { hangar } from '../play/hangar';
 import { CHALLENGES, LESSONS, LICENCES, licence, jobs, save, logbook } from '../play/play';
 import { faults } from '../play/faults';
@@ -1123,6 +1124,9 @@ export class UI {
     else if (s.challenge) h = tr`<h2>${s.challenge.name}</h2><p>降落在 ${s.arr.name} 跑道，盡量輕、對準中線，並停在跑道上。</p>`;
     else if (s.job)
       h = `<h2>${s.job.name}</h2><p>${s.tour ? tr`依序飛越${s.tour.map((p) => (p.seen ? `<s>${p.name}</s>` : p.name)).join(COMMA)}，再回到${s.airport?.d.short ?? ''}降落並停好。` : tr`飛往${AIRPORTS.find((a) => a.icao === s.job.to).name} ${codes(s.job.to)}，降落並滑行到停機位。`}${s.job.limit ? (s.flightMinutes > s.job.limit ? tr('<br>已經超過準時的時間') : tr`<br>時限 <span class="n">${Math.ceil(s.job.limit - s.flightMinutes)}</span> 分鐘`) : ''}</p>`;
+    if (s.arms && !s.drill.on) h = s.arms.text();
+    else if (!h && !s.quiet && s.mode === 'fly' && canArm(s))
+      h = `<div class="row"><button data-ui="arms" data-v="">${tr('武裝')}</button></div>`;
     h = this.words(h);
     g.hidden = !h || s.mode !== 'fly';
     g.classList.toggle('teach', !!T && (s.drill.on || !s.mission));
@@ -1590,8 +1594,13 @@ export class UI {
         }),
       );
     }
+    if (a === 'arms') {
+      s.arm();
+      $('view').focus({ preventScroll: true });
+      return;
+    }
     if (a === 'duel') {
-      (s.mission as Duel)?.act?.(v);
+      (s.arms ?? (s.mission as Duel))?.act?.(v);
       $('view').focus({ preventScroll: true });
       return;
     }
@@ -2177,7 +2186,7 @@ export class UI {
         !$('panel').matches(':active')
       )
         this.draw();
-      if (s.job) this.objective();
+      if (s.job || s.f.type.mil) this.objective();
       if (s.teacher) {
         const e = $('live'),
           t = s.teacher.step?.live?.(s) ?? '';

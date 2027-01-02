@@ -82,23 +82,23 @@ export class Combat extends Duel {
   flares = [MINE, 0];
   hits = 0;
   /** Thumb buttons of a touch screen. */
-  private pad: HTMLElement;
+  protected pad: HTMLElement;
   missiles = [MISSILES, MISSILES];
   rounds = ROUNDS;
-  private shots: Shot[] = [];
-  private tracers: { p: number[]; v: number[]; rel: number[]; age: number }[] = [];
+  protected shots: Shot[] = [];
+  protected tracers: { p: number[]; v: number[]; rel: number[]; age: number }[] = [];
   /** The thumb is on the gun button. */
-  private trigger = false;
-  private firing = false;
+  protected trigger = false;
+  protected firing = false;
   /** Damage of the guns that does not yet make up a whole percent. */
   private owed = [0, 0];
   private beat = 0;
-  private reload = 0;
+  protected reload = 0;
   private dodge = 0;
-  private flash = 0;
+  protected flash = 0;
   private smoke = 0;
   /** Who went down: 0 the player, 1 the other pilot. */
-  private down = -1;
+  protected down = -1;
   constructor(sim: Sim, e) {
     super(sim, e);
     this.flares[1] = THEIRS[e.level];
@@ -179,7 +179,7 @@ export class Combat extends Duel {
     this.sim.ui.objective();
   }
   /** Moves the pictures of the missiles, and settles them when they arrive. */
-  private fly(dt: number) {
+  protected fly(dt: number) {
     for (const m of [...this.shots]) {
       m.age += dt;
       const t = Math.min(1, m.age / m.time),
@@ -202,9 +202,8 @@ export class Combat extends Duel {
     }
   }
   /** The gun of one side for this step: tracers, and damage while the other one is in front of the nose. */
-  private gun(side: number, dt: number) {
+  protected gun(side: number, dt: number) {
     const b = side ? this.rival : this.me,
-      s = side ? sight(this.rival, this.me) : sight(this.me, this.rival),
       n = b.nose;
     if ((this.beat -= dt) <= 0) {
       this.beat = 0.06;
@@ -212,6 +211,8 @@ export class Combat extends Duel {
       this.tracers.push({ p: b.p.map((q, i) => q + n[i] * 9 - (i === 1 ? 1 : 0)), v: b.v.map((q, i) => q + rel[i]), rel, age: 0 });
       this.sim.sound.hit(side ? 0.15 : 0.45, 1400, 0.07);
     }
+    if (!this.rival) return;
+    const s = side ? sight(this.rival, this.me) : sight(this.me, this.rival);
     if (s.d > REACH || s.off > CONE) return;
     this.owed[side] += (side ? THEIR_BURN[this.e.level] : BURN) * dt;
     if (this.owed[side] >= 4) {
@@ -220,7 +221,7 @@ export class Combat extends Duel {
     }
   }
   /** Takes hull from one side. */
-  private strike(side: number, harm: number, shell = false) {
+  protected strike(side: number, harm: number, shell = false) {
     const { sim } = this,
       at = side ? this.rival.p : sim.f.p,
       v = side ? this.rival.v : sim.f.v;
@@ -251,7 +252,7 @@ export class Combat extends Duel {
     }
   }
   /** Lets flares go: the lock of the other side is lost and has to be built up again. */
-  private flare(side: number) {
+  protected flare(side: number) {
     if (this.phase !== 'fight') return;
     if (!this.flares[side]) return side ? undefined : this.sim.note(tr('熱焰彈用完了，只能靠轉彎甩開'), true, 2000);
     const L = side ? this.mine : this.theirs,
@@ -317,7 +318,7 @@ export class Combat extends Duel {
     }
     if (this.phase === 'over' && (this.left -= dt) <= 0) this.settle();
   }
-  private shoot(dt: number) {
+  protected shoot(dt: number) {
     const held = this.trigger || this.sim.held.has('Space'),
       on = held && this.rounds > 0;
     if (on) {
@@ -328,7 +329,7 @@ export class Combat extends Duel {
     const s = sight(this.rival, this.me);
     if (this.phase === 'fight' && this.e.level && s.d < REACH * 0.75 && s.off < CONE) this.gun(1, dt);
   }
-  private settle() {
+  protected settle() {
     const who = this.down ? 0 : 1,
       b = save.get('combats', {}),
       old = b[this.e.id],
@@ -344,7 +345,7 @@ export class Combat extends Duel {
     this.sim.ui.combatDone(who, time, this.hits, left, old);
   }
   // ---------- picture ----------
-  private burst(p: Vec, v: Vec, k: number) {
+  protected burst(p: Vec, v: Vec, k: number) {
     const P = this.sim.puffs,
       r = () => Math.random() - 0.5;
     for (let i = 0; i < 10 * k; i++) {
@@ -353,7 +354,7 @@ export class Combat extends Duel {
       P.add(p, w, 4 * k, 5 * k, 0.25 + Math.random() * 0.4, 1, 2.2, 0.3);
     }
   }
-  private sparks(p: Vec, v: Vec) {
+  protected sparks(p: Vec, v: Vec) {
     for (let i = 0; i < 10; i++) {
       const w = v.map((q, k) => q * 0.94 + (Math.random() - 0.5) * 46 - (k === 1 ? 14 : 0));
       this.sim.puffs.add(p, w, 2.4, 0.4, 1.6 + Math.random(), 1, 9, 0.25);
@@ -361,7 +362,7 @@ export class Combat extends Duel {
     }
   }
   /** Lines of fire. */
-  private streaks(g: CanvasRenderingContext2D, eye: { x: number; y: number; z: number }) {
+  protected streaks(g: CanvasRenderingContext2D, eye: { x: number; y: number; z: number }) {
     const M = this.sim.E.camera,
       h = innerHeight,
       half = Math.tan((M.fov * DEG) / 2),
@@ -455,9 +456,13 @@ export class Combat extends Duel {
       : `${b(tr('鎖定／飛彈 <kbd>Enter</kbd>'), 'lock', true)}${b(`${tr('熱焰彈 <kbd>X</kbd>')} <span class="n">${this.flares[0]}</span>`, 'flare')}`;
     return `${head}${arms}<div class="row">${quick}${see}${b(tr('停止'), 'stop')}</div>`;
   }
+  /** There is something to shoot with. */
+  protected get live_() {
+    return this.phase !== 'join';
+  }
   /** Shows the thumb buttons while there is something to shoot at. */
-  private thumbs() {
-    const on = this.sim.coarse && this.sim.mode === 'fly' && this.phase !== 'join' && !this.sim.ui.replaying;
+  protected thumbs() {
+    const on = this.sim.coarse && this.sim.mode === 'fly' && this.live_ && !this.sim.ui.replaying;
     document.body.classList.toggle('armed', on);
     this.pad.hidden = !on;
     if (!on) return;

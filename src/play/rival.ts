@@ -74,6 +74,8 @@ export class Rival implements Body {
   rock = 0;
   mood: 'weave' | 'attack' | 'defend' = 'weave';
   skill: Skill;
+  /** Lowest it will fly. Raised over high ground in free flight. */
+  floor = FLOOR;
   /** Shot down: no longer flown, only falls. */
   falling = false;
   private aim: Vec = [0, 0, -1];
@@ -127,7 +129,7 @@ export class Rival implements Body {
       // break towards the attacker, a little nose low to keep the speed
       this.mood = 'defend';
       const s = add(u, d, -dot(u, d));
-      this.aim = unit(add(add(unit(s), u, 0.5), [0, this.p[1] > FLOOR + 1800 ? -0.18 : 0.12, 0]));
+      this.aim = unit(add(add(unit(s), u, 0.5), [0, this.p[1] > this.floor + 1800 ? -0.18 : 0.12, 0]));
       this.want = 300;
       return;
     }
@@ -185,11 +187,11 @@ export class Rival implements Body {
     // height lost before a dive is pulled out, with time to roll upright first
     const dive = Math.max(0, -this.v[1]),
       dip = (V * V * (1 - Math.sqrt(Math.max(0, 1 - (dive / V) ** 2)))) / (3.8 * G) + dive * 2.2;
-    if (this.p[1] - dip < FLOOR + 200) {
+    if (this.p[1] - dip < this.floor + 200) {
       // straight on, not round through the vertical, until the dive is over
       const on = dive > V * 0.2 ? d : aim,
         flat = Math.hypot(on[0], on[2]) > 0.05 ? on : [this.lift[0], 0, this.lift[2]];
-      aim = unit([flat[0], Math.hypot(flat[0], flat[2]) * (this.p[1] < FLOOR + 200 ? 0.35 : 0.1), flat[2]]);
+      aim = unit([flat[0], Math.hypot(flat[0], flat[2]) * (this.p[1] < this.floor + 200 ? 0.35 : 0.1), flat[2]]);
       most = Math.max(most, 7);
     } else if (this.p[1] + this.v[1] * 7 > 9800) aim = unit([aim[0], Math.min(aim[1], -0.05), aim[2]]);
     // the turn asked for, and the pull that holds the aircraft up at the same time

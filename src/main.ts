@@ -28,6 +28,7 @@ import { PLACES, taipei101, sky85 } from './core/places';
 import { Mission } from './play/events';
 import { Duel } from './play/duel';
 import { Combat } from './play/combat';
+import { Armed, canArm } from './play/armed';
 import { UI } from './ui/ui';
 import { Hud } from './ui/hud';
 import { BigMap } from './ui/bigmap';
@@ -147,6 +148,8 @@ export class Sim {
   shown: boolean;
   opt: FlightOptions;
   mission: Mission;
+  /** Weapons carried in free flight. */
+  arms: Armed;
   dest: AirportData;
   dep: RunwayEnd;
   arr: RunwayEnd;
@@ -827,6 +830,8 @@ export class Sim {
     this.mark();
     this.mission?.dispose();
     this.mission = null;
+    this.arms?.dispose();
+    this.arms = null;
     this.previewing = (this.previewing ?? 0) + 1;
     this.weather = { i: o.weather ?? 1, wind: o.wind ?? 6, from: o.from_ ?? 40, gust: o.gust ?? 0 };
     this.minuteOfDay = (o.hour ?? 10) * 60;
@@ -1748,6 +1753,14 @@ export class Sim {
       }
     }, ms);
   }
+  /** Takes the weapons out, or puts them away. */
+  arm() {
+    if (this.arms) {
+      this.arms.dispose();
+      this.arms = null;
+    } else if (canArm(this)) this.arms = new Armed(this);
+    this.ui.objective();
+  }
   view(v: string) {
     if (!this.cams.set(v)) return;
     if (v === 'cockpit') this.pit?.refresh(true);
@@ -1873,7 +1886,8 @@ export class Sim {
         return;
       }
       if ((e.target as any).closest?.('button') && (e.code === 'Space' || e.code === 'Enter')) return;
-      if (this.mission instanceof Duel && !(e.target as any).closest?.('button') && !e.repeat && !e.ctrlKey && this.mission.key(e.code)) {
+      const duel = this.mission instanceof Duel ? this.mission : this.arms;
+      if (duel && !(e.target as any).closest?.('button') && !e.repeat && !e.ctrlKey && duel.key(e.code)) {
         e.preventDefault();
         return;
       }
@@ -2458,6 +2472,7 @@ export class Sim {
     this.traffic.update(eye, this.delta);
     if (this.mode === 'fly') this.ground.update(eye, this.delta);
     this.mission?.draw(eye);
+    this.arms?.draw(eye);
     this.guide.update(eye, this.set.guide && !this.pilot.rest && f.onGround && !this.ui.replaying);
     this.puffs.update(eye, this.delta, this.windAt([eye.x, eye.y, eye.z], true), E.day);
     const L = this.mode === 'menu' ? { nav: 1, beacon: 0, strobe: 0, landing: 0 } : this.sys.dc ? this.sys.lights : {},
@@ -2679,6 +2694,7 @@ export class Sim {
     if (this.lesson && !this.drill.on) this.teach(dt);
     this.coach.update(dt);
     this.mission?.update(dt);
+    this.arms?.update(dt);
     if (this.tour)
       for (const p of this.tour)
         if (!p.seen && hyp(p.x - f.p[0], p.z - f.p[2]) < 2600 && !f.onGround) {
