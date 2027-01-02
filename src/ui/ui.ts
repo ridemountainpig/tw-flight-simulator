@@ -1239,7 +1239,7 @@ export class UI {
         { id: 'lists', label: tr('檢查表') },
         L.map((c, i) => [`${i}`, c.name, c.items.every((q) => q.done()) ? tr('完成') : '']),
         `${n}`,
-      )}</div><ul class="list" style="margin-top:8px">${l.items.map((i, m) => `<li class="${i.done() ? 'done' : m === nx ? 'next' : ''}"><button data-ui="item" data-v="${m}"><span>${i.t}</span><span class="n">${i.v}</span></button></li>`).join('')}</ul><div class="row">${btn(tr('一步一步帶我做'), 'leadList', '', 'class="main"')}${btn(tr('自動完成這張'), 'runList')}${btn(tr('看下一項在哪裡'), 'where', '', nx < 0 ? 'disabled' : '')}</div><p style="margin-top:10px"><small>點項目會轉頭看向那個開關並亮框。完成後會自動打勾。</small></p>`;
+      )}</div><ul class="list" style="margin-top:8px">${l.items.map((i, m) => `<li class="${i.done() ? 'done' : m === nx ? 'next' : ''}"><button data-ui="item" data-v="${m}"><span>${i.t}</span><span class="n">${i.v}</span></button></li>`).join('')}</ul><div class="row">${btn(tr('一步一步帶我做'), 'leadList', '', 'class="main"')}${btn(tr('自動完成這張'), 'runList')}${btn(tr('看下一項在哪裡'), 'where', '', nx < 0 ? 'disabled' : '')}</div><p style="margin-top:10px"><small>點項目會轉頭看向那個開關並亮框。完成後會自動打勾。一步一步做完一張會自動接下一張，按 ✕ 就停止。</small></p>`;
     }
     if (k === 'nav') {
       const p = s.plan;

@@ -970,7 +970,8 @@ export class Advisor {
         )
           q = null;
         else if (s.quiet || (s.pilot.full && !['paused', 'edge'].includes(key as any))) q = null;
-        else if (s.drill.on && ['fire', 'cut', 'engine', 'cabin', 'hyd', 'off', 'wait', 'slow', 'dark'].includes(key as any)) q = null;
+        else if (s.drill.on && ['off', 'wait', 'dark'].includes(key as any)) q = null;
+        else if (s.drill.trouble && ['fire', 'cut', 'engine', 'cabin', 'hyd', 'slow'].includes(key as any)) q = null;
         else q = (test as any)(s, f, c) || null;
       }
       const h = q ? (this.held.get(key) ?? 0) + dt : 0;

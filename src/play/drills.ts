@@ -45,6 +45,93 @@ const waiting = (s: Sim, id: string) => {
   return '';
 };
 
+// ---------- what comes between two checklists ----------
+const inbound = (s: Sim) => ['landed', 'taxiin'].includes(s.atc.state),
+  rolling = (s: Sim) => !ground(s) || ['taxi', 'hold', 'lineup'].includes(s.atc.state),
+  /** Asks the tower, unless someone is still talking. */
+  ask = (s: Sim, run: () => void) => !s.atc.queue.length && !(s.atc.speaking > 0) && run();
+/** From the stand to being cleared to taxi. */
+const leave = (s: Sim) => [
+  ...(!rolling(s) && !s.rollsOut && s.atc.state === 'parked' && s.stand && !s.ground.push
+    ? [
+        {
+          t: tr('要求後推'),
+          how: tr('打開上方「飛行」的「塔台」，選「要求後推」。'),
+          why: tr('客機是機頭朝內停的，要先請拖車把飛機往後推出去。'),
+          sys: true,
+          done: (m, s: Sim) => !!s.ground.push || rolling(s),
+          help: (s: Sim) => ask(s, () => s.atc.back()),
+        },
+      ]
+    : []),
+  ...(!rolling(s) && !s.rollsOut && s.stand
+    ? [
+        {
+          t: tr('讓拖車後推'),
+          how: tr('拖車接好後，{park}放開停機煞車，等它推完。'),
+          why: tr('停機煞車還拉著的時候，拖車推不動飛機。'),
+          id: 'park',
+          sys: true,
+          done: (m, s: Sim) => !s.ground.push,
+          live: (s: Sim) => (s.ground.push && !s.ground.ready('tug') ? tr('拖車正在過來') : ''),
+          help: (s: Sim) => {
+            if (s.ground.ready('tug')) s.f.controls.park = false;
+          },
+        },
+      ]
+    : []),
+  ...(!rolling(s)
+    ? [
+        {
+          t: tr('要求滑行'),
+          how: tr('打開上方「飛行」的「塔台」，選「要求滑行」。'),
+          why: tr('地面上有其他飛機，要等塔台許可才能滑行。'),
+          sys: true,
+          done: (m, s: Sim) => rolling(s),
+          help: (s: Sim) => ask(s, () => s.atc.taxi()),
+        },
+      ]
+    : []),
+];
+const toHold = {
+  t: tr('滑到跑道外'),
+  how: tr('跟著藍色箭頭慢慢滑，到跑道外的等待點停下來。'),
+  why: tr('跑道上可能有飛機正在起降，沒有許可不能進去。'),
+  done: (m, s: Sim) => !ground(s) || s.atc.state === 'lineup' || s.atc.atHold,
+};
+const depart = [
+  {
+    t: tr('要求起飛'),
+    how: tr('打開上方「飛行」的「塔台」，選「準備好了，要求起飛」。'),
+    why: tr('塔台會確認跑道上沒有其他飛機。'),
+    sys: true,
+    done: (m, s: Sim) => !ground(s) || s.atc.state === 'lineup',
+    help: (s: Sim) => ask(s, () => s.atc.takeoff()),
+  },
+  {
+    t: tr('起飛'),
+    how: (s: Sim) =>
+      s.f.type.heli
+        ? tr('{thrUp}慢慢提起集體桿，離地後放開就會停在空中。{push}往前飛。')
+        : tr`進跑道對準中線，{thrUp}到底，${kts(s.f.speeds().vr)} 節時{pull}。`,
+    done: (m, s: Sim) => !ground(s) && s.f.agl > 10,
+  },
+];
+const toStand = [
+  {
+    t: tr('要求滑行到停機位'),
+    how: tr('打開上方「飛行」的「塔台」，選「要求滑行到停機位」。'),
+    sys: true,
+    done: (m, s: Sim) => s.atc.state !== 'landed',
+    help: (s: Sim) => ask(s, () => s.atc.inbound()),
+  },
+  {
+    t: tr('滑到停機位'),
+    how: tr('跟著藍色箭頭滑到停機位，停好後{park}拉起停機煞車。'),
+    done: (m, s: Sim) => !ground(s) || s.atStand(),
+  },
+];
+
 // ---------- steps that several procedures share ----------
 const level = (side: string) => ({
   t: tr('先穩住飛機'),
@@ -607,6 +694,8 @@ export class Drill extends Tutor {
   sink: any;
   spot: number[] | null = null;
   way: number | null = null;
+  /** The checklist finished last while the lists follow each other, or nothing when nobody is being led. */
+  last: string | null = null;
   constructor(sim: Sim) {
     super(sim);
     this.reset();
@@ -623,8 +712,17 @@ export class Drill extends Tutor {
   get on() {
     return !!this.now && this.sim.mode === 'fly';
   }
+  /** A fault is being dealt with, not just a checklist. */
+  get trouble() {
+    return this.on && this.now.top >= 0;
+  }
+  /** A checklist that came up by itself. */
+  get led() {
+    return this.on && !!(this.now as any).led;
+  }
   reset() {
     this.now = null;
+    this.last = null;
     this.seen = new Set();
     this.wait = 0;
     this.brake = this.reset1 = false;
@@ -684,6 +782,7 @@ export class Drill extends Tutor {
         this.start(k, i);
         break;
       }
+      this.follow();
     }
     if (!this.now) return;
     if (s.pilot.full) (this.now as any).crew = true;
@@ -697,6 +796,7 @@ export class Drill extends Tutor {
       still = ground(s),
       steps = P.steps(s, i).filter((q) => !q.only || q.only(s));
     this.seen.add(k + i);
+    this.last = null;
     this.reset1 = false;
     this.now = {
       key: k + i,
@@ -722,8 +822,9 @@ export class Drill extends Tutor {
     s.advice.el.hidden = true;
     s.ui.objective();
   }
-  /** A checklist, taken one switch at a time with the same card. Before take-off the next list follows by itself. */
-  lead(name: string) {
+  /** A checklist, taken one switch at a time with the same card. The next list follows by itself, as soon as the flight gets to it.
+   *  led: it follows another list, so the card also tells how to get from that one to this one. */
+  lead(name: string, led = false) {
     const s = this.sim,
       list = () => s.sys.checklists().find((l) => l.name === name),
       L = list();
@@ -744,11 +845,23 @@ export class Drill extends Tutor {
           help: () => item().run(),
         };
       })
-      .filter((q) => !q.done());
+      .filter((q) => !q.done()) as any[];
+    if (led) {
+      const out = ground(s) && !inbound(s),
+        up = name === tr('起飛前');
+      if (out && (up || name === tr('滑行'))) steps.unshift(...leave(s), ...(up && !toHold.done(null, s) ? [toHold] : []));
+      if (out && up) steps.push(...depart);
+      if (inbound(s) && name === tr('落地後') && s.airport) steps.push(...toStand);
+    }
+    this.last = name;
     if (!steps.length) {
       const n = this.after(name);
-      return n ? this.lead(n) : s.note(tr('這張檢查表已經完成'), false, 2200);
+      this.now = null;
+      if (n) return this.lead(n);
+      s.ui.objective();
+      return led ? undefined : s.note(tr('這張檢查表已經完成'), false, 2200);
     }
+    if (led) s.sound.beep(880, 0.25, 0.08);
     this.now = {
       key: 'list',
       k: 'list',
@@ -760,8 +873,44 @@ export class Drill extends Tutor {
       end: tr`「${name}」完成`,
       name,
       t: 0,
-    };
+      led,
+    } as any;
     s.ui.objective();
+  }
+  /** Brings up the next checklist when the flight has come to it. The crew does its own lists, and a lesson or a challenge has its own steps. */
+  follow() {
+    const s = this.sim,
+      f = s.f;
+    if (!this.last || s.pilot.full || s.lesson || s.challenge || s.mission || this.trouble) return;
+    if (this.now && !this.led) return;
+    const O = s.sys.checklists().map((l) => l.name),
+      i = O.indexOf(this.last);
+    let to = -1;
+    if (ground(s) && !inbound(s)) {
+      if (!this.now && i < O.indexOf(tr('起飛前')) && f.engines.every((e) => e.run)) to = i + 1;
+    } else to = O.indexOf(this.phase());
+    if (to > i) this.lead(O[to], true);
+  }
+  /** The checklist that belongs to this part of the flight, from the climb to the stand. */
+  phase() {
+    const s = this.sim,
+      f = s.f,
+      T = f.type,
+      p = s.plan?.phase;
+    if (ground(s)) {
+      if (!f.touch) return null;
+      /* the report of the trip comes first */
+      if (s.atStand() && f.gs < 0.3 && (s.reported || !(s.job || s.plan))) return T.prop ? tr('關車') : tr('停機');
+      return f.gs < 15 && !s.atc.onRunway ? tr('落地後') : null;
+    }
+    const e = s.landEndAhead(),
+      down = f.v[1] < -0.5;
+    if (e && down && e.dist < (T.prop || T.heli ? 5000 : 12000) && (T.heli || e.dist < 7000 || f.ias < f.speeds().clean * 1.15))
+      return tr('落地前');
+    if (s.ap.appr || p === 'approach' || (p === 'descent' && f.altitude < 3350)) return tr('進場');
+    if (p === 'cruise') return tr('巡航');
+    /* not before there is speed enough to fly without flaps */
+    return f.v[1] > 0 && f.agl > 270 && (T.heli || f.ias > f.stallSpeed(0) * 1.25) ? tr('起飛後') : null;
   }
   after(name: string) {
     const O = this.sim.sys.checklists().map((l) => l.name),
@@ -990,8 +1139,17 @@ export class Drill extends Tutor {
     if (L.k === 'list') {
       const n = this.after(L.name);
       s.ui.objective();
-      s.note(L.end, false, 2600);
-      return n && this.lead(n);
+      if (n) {
+        s.note(L.end, false, 2600);
+        return this.lead(n);
+      }
+      this.follow();
+      if (this.now) return;
+      const O = s.sys.checklists().map((l) => l.name),
+        x = O[O.indexOf(L.name) + 1];
+      return x && !s.pilot.full && !s.lesson && !s.challenge && !s.mission
+        ? s.note(tr`「${L.name}」完成。時候到了會自動接著做「${x}」`, false, 4200)
+        : s.note(L.end, false, 2600);
     }
     s.ui.objective();
     if (s.challenge || s.job || s.lesson || s.pilot.full || s.ui.sheetOpen || !ground(s)) return s.note(L.end, false, 5000);
@@ -999,6 +1157,7 @@ export class Drill extends Tutor {
   }
   quit() {
     this.now = null;
+    this.last = null;
     this.sim.target = null;
     this.sim.ui.objective();
   }
