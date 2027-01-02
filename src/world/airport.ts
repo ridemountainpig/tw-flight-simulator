@@ -257,9 +257,9 @@ function prepare(d: AirportData): AirportData {
     r.f = frame(r.a[0], r.a[1], h);
     r.hold = r.w >= 55 ? 90 : 75;
     [
-      [r.a, r.b, r.names[0], h],
-      [r.b, r.a, r.names[1], (h + Math.PI) % (2 * Math.PI)],
-    ].forEach(([p, q, name, k]) => {
+      [r.a, r.b, r.names[0], h, r.off?.[0] ?? 0],
+      [r.b, r.a, r.names[1], (h + Math.PI) % (2 * Math.PI), r.off?.[1] ?? 0],
+    ].forEach(([p, q, name, k, off]) => {
       const e = {
         airport: d.icao,
         runway: r,
@@ -270,6 +270,8 @@ function prepare(d: AirportData): AirportData {
         far: q[2],
         h: k,
         len,
+        off,
+        aim: 330 + (off as number),
         w: r.w,
         f: frame(p[0], p[1], k as any),
         freq: (108.1 + 0.2 * Math.floor(rnd() * 19)).toFixed(1),
@@ -1081,12 +1083,14 @@ export class Airport {
       h = w / 2,
       e = 60;
     const a = at(f, -e),
-      b = at(f, L + e);
-    P.use([0.245, 0.247, 0.25], 3).strip(a, b, w, -e, L);
-    for (const [g, name] of [
-      [f, r.names[0]],
-      [frame(...(at(f, L) as [any, any]), r.h + Math.PI), r.names[1]],
+      b = at(f, L + e),
+      [offA, offB] = r.off ?? [0, 0];
+    P.use([0.245, 0.247, 0.25], 3).strip(a, b, w, -e - offA, L - offA - offB); // tyre marks start at the landing thresholds
+    for (const [edge, name, off] of [
+      [f, r.names[0], offA],
+      [frame(...(at(f, L) as [any, any]), r.h + Math.PI), r.names[1], offB],
     ]) {
+      const g = frame(...(at(edge, off) as [any, any]), edge.h);
       P.use(WHITE, 4);
       const n = w >= 58 ? 8 : 6,
         gap = (h - 3) / n;
@@ -1094,8 +1098,13 @@ export class Airport {
       P.rect(g, 0, -h + 1, 1.8, w - 2);
       for (let s = -55; s < -4; s += 16)
         for (const k of [1, -1]) {
-          P.use(YELLOW, 4).strip(at(g, s + 14, 0), at(g, s, k * (h - 4)), 0.9);
+          P.use(YELLOW, 4).strip(at(edge, s + 14, 0), at(edge, s, k * (h - 4)), 0.9);
         } // stopway chevrons
+      P.use(WHITE, 4);
+      for (let s = off - 12; s > 30; s -= 55) {
+        P.rect(edge, s - 30, -0.45, 29, 0.9);
+        for (const k of [1, -1]) P.strip(at(edge, s, 0), at(edge, s - 10, k * 3), 0.9);
+      } // arrows that lead to a displaced threshold
       const num = name.replace(/\D/g, ''),
         side = name.replace(/\d/g, '');
       P.use(WHITE, 5);
@@ -1116,7 +1125,7 @@ export class Airport {
       });
     }
     P.use(WHITE, 4);
-    for (let s = 84; s < L - 96; s += 50) P.rect(f, s, -0.45, 30, 0.9);
+    for (let s = offA + 84; s < L - offB - 96; s += 50) P.rect(f, s, -0.45, 30, 0.9);
     for (const k of [1, -1]) P.rect(f, 0, k > 0 ? h - 1.6 : -h + 0.7, L, 0.9);
     // Lead-on lines run onto the runway
     for (const t of this.d.taxiways)
@@ -1530,8 +1539,8 @@ export class Airport {
     for (const r of d.runways) {
       const f = frame(...(this.rel([r.f.x, r.f.z]) as [any, any]), r.h);
       for (const [s, side] of [
-        [330, 1],
-        [r.len - 330, -1],
+        [330 + (r.off?.[0] ?? 0), 1],
+        [r.len - 330 - (r.off?.[1] ?? 0), -1],
       ]) {
         let [x, z] = at(f, s, side * 120),
           y = this.y(x, z);
@@ -1554,7 +1563,7 @@ export class Airport {
       for (const e of d.ends.filter((q) => q.runway === r)) {
         const q = frame(...(this.rel([e.f.x, e.f.z]) as [any, any]), e.h);
         for (let i = 0; i < 4; i++) {
-          const [x, z] = at(q, 420, -(r.w / 2 + 15 + 9 * i)),
+          const [x, z] = at(q, e.off + 420, -(r.w / 2 + 15 + 9 * i)),
             y = this.y(x, z);
           B.push(x, y, z, -e.h)
             .look('#d9dbd8', KIND.concrete)
@@ -1570,7 +1579,7 @@ export class Airport {
             .pop();
         }
         for (let i = 1; i <= 30; i++) {
-          const [x, z] = at(q, -30 * i),
+          const [x, z] = at(q, e.off - 30 * i),
             y = this.y(x, z),
             up = Math.max(0.5, e.elevation - y + 0.5);
           if (this.t.wet(x + d.c[0], z + d.c[1]) && up < 1) continue;
@@ -2132,24 +2141,25 @@ export class Airport {
           back = [-f.dx, -f.dz],
           h = r.w / 2,
           P = (s, t, c, k, a, up?) => add(...(at(f, s, t) as [any, any]), c, k, a, up);
-        for (let s = 0; s <= L; s += 60) for (const k of [1, -1]) P(s, k * (h + 1.5), L - s < 600 ? [1, 0.72, 0.2] : W, 1, [...back, 0]);
+        for (let s = 0; s <= L; s += 60)
+          for (const k of [1, -1]) P(s, k * (h + 1.5), s < e.off ? REDL : L - s < 600 ? [1, 0.72, 0.2] : W, 1, [...back, 0]);
         for (let s = 15; s < L; s += 15) P(s, 0.6, L - s < 300 ? REDL : L - s < 900 && (s / 15) % 2 ? REDL : W, 1, [...back, 0], 0.08);
         for (let t = -h; t <= h + 0.1; t += 3) {
-          P(-1.5, t, GREEN, 1, [...back, 0]);
+          P(e.off - 1.5, t, GREEN, 1, [...back, 0]);
           P(L + 2.5, t, REDL, 1, [...back, 0]);
         }
         for (let s = 30; s < 900; s += 30)
-          for (const k of [1, -1]) for (let i = 0; i < 3; i++) P(s, k * (9 + i * 1.5), W, 1, [...back, 0], 0.08);
+          for (const k of [1, -1]) for (let i = 0; i < 3; i++) P(e.off + s, k * (9 + i * 1.5), W, 1, [...back, 0], 0.08);
         for (let i = 1; i <= 30; i++) {
-          const s = -30 * i,
+          const s = e.off - 30 * i,
             [x, z] = at(f, s),
-            over = Math.max(0.6, e.elevation - this.g(x, z) + 0.6);
+            over = e.off && s > -60 ? 0.08 : Math.max(0.6, e.elevation - this.g(x, z) + 0.6); // flush with the pavement before a displaced threshold
           for (let k = -2; k <= 2; k++) P(s, k * 1.1, W, 1, [...back, 0], over);
           if (i === 10) for (let k = -14; k <= 14; k++) P(s, k * 1.05, W, 1, [...back, 0], over);
           if (i <= 9) for (const k of [1, -1]) for (let j = 0; j < 3; j++) P(s, k * (9 + j * 1.5), REDL, 1, [...back, 0], over);
           if (i > 9) P(s, 0, [1, 1, 1], 5, [...back, 30 - i], over + 0.2);
         }
-        [2.5, 2.83, 3.17, 3.5].forEach((a, i) => P(420, -(h + 15 + 9 * (3 - i)), W, a + 10, [...back, 0], 0.8));
+        [2.5, 2.83, 3.17, 3.5].forEach((a, i) => P(e.off + 420, -(h + 15 + 9 * (3 - i)), W, a + 10, [...back, 0], 0.8));
       }
     }
     // Blue edges where nothing else is paved, green centrelines, yellow guard lights at the holds

@@ -917,15 +917,16 @@ export class Autopilot {
   get appr() {
     return this.vert === 'GS' || this.vert === 'FLARE' || this.vert === 'ROLL';
   }
-  /** Deviation from a localizer and a 3 degree glide path, in degrees. */
+  /** Deviation from a localizer and a 3 degree glide path, in degrees. Distances are from the landing threshold. */
   static beam(f: Flight, r) {
-    const dx = f.p[0] - r.x,
-      dz = f.p[2] - r.z,
-      s = Math.sin(r.h),
+    const s = Math.sin(r.h),
       k = -Math.cos(r.h),
+      dx = f.p[0] - r.x - s * r.off,
+      dz = f.p[2] - r.z - k * r.off,
+      len = r.len - r.off,
       along = dx * s + dz * k,
       side = dx * -k + dz * s,
-      back = r.len + 300 - along,
+      back = len + 300 - along,
       aim = 330 - along;
     return {
       along,
@@ -933,7 +934,7 @@ export class Autopilot {
       dist: Math.hypot(dx, dz),
       loc: Math.atan2(side, Math.max(back, 50)) / DEG,
       gs: Math.atan2(f.p[1] - f.floor - r.elevation, Math.max(aim, 1)) / DEG - 3,
-      valid: along < r.len && back < 46000 && Math.abs(Math.atan2(side, Math.max(back, 50))) < 35 * DEG,
+      valid: along < len && back < 46000 && Math.abs(Math.atan2(side, Math.max(back, 50))) < 35 * DEG,
     };
   }
   update(dt: number) {
