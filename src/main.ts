@@ -27,6 +27,7 @@ import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } fro
 import { PLACES, taipei101, sky85 } from './core/places';
 import { Mission } from './play/events';
 import { Duel } from './play/duel';
+import { Combat } from './play/combat';
 import { UI } from './ui/ui';
 import { Hud } from './ui/hud';
 import { BigMap } from './ui/bigmap';
@@ -872,7 +873,7 @@ export class Sim {
         this.ap.armedThr = !T.small;
         this.ap.sel.hdg = this.dep.h;
       } else if (o.start === 'air' && o.event) {
-        this.mission = o.event.kind === 'duel' ? new Duel(this, o.event) : new Mission(this, o.event);
+        this.mission = new ({ duel: Duel, combat: Combat }[o.event.kind] ?? Mission)(this, o.event);
         await this.mission.prepare((r: number, k: number) => this.ui.loading(tr('載入地形'), (r + k) / 4));
         this.ap.sel = { spd: f.ias, hdg: f.heading, alt: f.altitude, vs: 0 };
         this.atc.state = 'enroute';

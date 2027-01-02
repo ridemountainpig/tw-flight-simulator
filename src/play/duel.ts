@@ -61,9 +61,9 @@ const ROUNDS = 3,
   AMBER = '#ffd24a',
   RED = '#ff5b49',
   hyp = Math.hypot;
-type Phase = 'join' | 'split' | 'fight' | 'rest';
+type Phase = 'join' | 'split' | 'fight' | 'rest' | 'over';
 /** One side's seeker: a lock, and how long it has counted. */
-interface Seeker {
+export interface Seeker {
   on: boolean;
   /** Seconds until the lock has settled. */ settle: number;
   /** Seconds outside the limits. */ lost: number;
@@ -79,21 +79,23 @@ export class Duel extends Mission {
   theirs = seeker();
   score = [0, 0];
   watching = false;
-  private left = 0;
-  private fought = 0;
-  private deep = 0;
-  private fouls = 0;
-  private close = false;
-  private told = 0;
-  private beeped = 0;
-  private hail = 1.5;
-  private banks: { at: number; side: number }[] = [];
-  private greeted = -99;
-  private look: [number, number] | null = null;
-  private cv: HTMLCanvasElement;
+  protected left = 0;
+  protected fought = 0;
+  /** Seconds before the other pilot can look for a lock again. */
+  protected blind = 0;
+  protected deep = 0;
+  protected fouls = 0;
+  protected close = false;
+  protected told = 0;
+  protected beeped = 0;
+  protected hail = 1.5;
+  protected banks: { at: number; side: number }[] = [];
+  protected greeted = -99;
+  protected look: [number, number] | null = null;
+  protected cv: HTMLCanvasElement;
   /** Where the other aircraft was, for the replay: time, place, attitude and power. */
-  private tape: number[][] = [];
-  private live: number[] = [];
+  protected tape: number[][] = [];
+  protected live: number[] = [];
   constructor(sim: Sim, e) {
     super(sim, e);
     this.cv = document.createElement('canvas');
@@ -123,11 +125,11 @@ export class Duel extends Mission {
     this.copy();
   }
   // ---------- talking ----------
-  private say(me: boolean, en: string, zh: string) {
+  protected say(me: boolean, en: string, zh: string) {
     const q = this.sim.atc.push(me ? 'me' : 'pilot', en, zh);
     if (!me) q.name = this.e.call;
   }
-  private ask(en: string, zh: string, en2: string, zh2: string) {
+  protected ask(en: string, zh: string, en2: string, zh2: string) {
     this.say(true, en, zh);
     this.say(false, en2, zh2);
   }
@@ -181,19 +183,19 @@ export class Duel extends Mission {
     this.act(k);
     return true;
   }
-  private fresh() {
+  protected fresh() {
     this.score = [0, 0];
     this.fought = this.fouls = 0;
   }
   /** Back to formation, with the score as it is. */
-  private calm() {
+  protected calm() {
     this.phase = 'join';
     this.mine = seeker();
     this.theirs = seeker();
     this.rival.tell('join');
   }
   /** Rocks the wings of the player's aircraft for them. */
-  private wave() {
+  protected wave() {
     const sim = this.sim;
     if (sim.show) return;
     if (sim.ap.on) sim.do('apOff');
@@ -207,7 +209,7 @@ export class Duel extends Mission {
     };
   }
   /** Notices wing rocking, however it was flown: three banks to alternate sides within five seconds. */
-  private rocking() {
+  protected rocking() {
     const b = this.sim.f.bank / DEG,
       side = b > 14 ? 1 : b < -14 ? -1 : 0,
       L = this.banks,
@@ -225,7 +227,7 @@ export class Duel extends Mission {
     const f = this.sim.f;
     return { p: f.p, v: f.v, nose: rotate(f.q, [0, 0, 1]) };
   }
-  private lock() {
+  protected lock() {
     const L = this.mine;
     if (L.on) {
       this.mine = seeker();
@@ -239,7 +241,7 @@ export class Duel extends Mission {
     L.lost = L.held = 0;
   }
   /** Runs one seeker. Returns true when it has held long enough. */
-  private track(L: Seeker, s: ReturnType<typeof sight>, dt: number) {
+  protected track(L: Seeker, s: ReturnType<typeof sight>, dt: number) {
     if (!L.on) return false;
     L.settle = Math.max(0, L.settle - dt);
     L.lost = s.off > LOCK.keep || s.d > LOCK.far ? L.lost + dt : 0;
@@ -252,7 +254,7 @@ export class Duel extends Mission {
     return this.phase === 'fight' && L.held >= LOCK.need;
   }
   /** A round is over. who: 0 the player, 1 the other pilot. */
-  private point(who: number, floor = false) {
+  protected point(who: number, floor = false) {
     this.score[who]++;
     this.mine = seeker();
     this.theirs = seeker();
@@ -270,7 +272,7 @@ export class Duel extends Mission {
     this.sim.note(who ? tr('對手鎖定成功，對手得一分') : tr('鎖定成功，你得一分'), !!who, 3200);
     this.sim.ui.objective();
   }
-  private end(who: number) {
+  protected end(who: number) {
     const b = save.get('duels', {}),
       old = b[this.e.id],
       time = Math.round(this.fought * 10) / 10;
@@ -314,7 +316,8 @@ export class Duel extends Mission {
       this.fought += dt;
       // the other pilot locks on when the nose comes round
       const L = this.theirs;
-      if (R.skill.fights && !L.on && b.off < LOCK.find * 0.8 && b.behind > 0.1 && b.d < 6500) {
+      this.blind = Math.max(0, this.blind - dt);
+      if (R.skill.fights && !this.blind && !L.on && b.off < LOCK.find * 0.8 && b.behind > 0.1 && b.d < 6500) {
         L.on = true;
         L.settle = 0.7 + R.skill.slow;
         L.held = L.lost = 0;
@@ -329,7 +332,7 @@ export class Duel extends Mission {
     if (this.watching) this.follow();
   }
   /** The two rules of the practice area: not below 5,000 feet, and not within 500 feet of each other. */
-  private rules(d: number, dt: number) {
+  protected rules(d: number, dt: number) {
     const sim = this.sim;
     this.deep = sim.f.altitude < FLOOR ? this.deep + dt : 0;
     if (this.deep > 0 && this.time - this.told > 3) {
@@ -344,7 +347,7 @@ export class Duel extends Mission {
     } else if (d > BUBBLE * 2) this.close = false;
   }
   /** Seeker tone: slow beeps while the lock settles or does not count, faster as it fills. The warning receiver sounds lower. */
-  private tones(a: ReturnType<typeof sight>) {
+  protected tones(a: ReturnType<typeof sight>) {
     const S = this.sim.sound,
       t = this.time,
       L = this.mine,
@@ -360,7 +363,7 @@ export class Duel extends Mission {
     }
   }
   /** Keeps the eyes, or the camera behind the aircraft, on the other one. A drag or another view ends it. */
-  private follow() {
+  protected follow() {
     const C = this.sim.cams,
       r = sub(this.rival.p, this.sim.f.p),
       l = len(r),
@@ -383,7 +386,7 @@ export class Duel extends Mission {
     }
     this.look = [C.yaw, C.tilt];
   }
-  private copy() {
+  protected copy() {
     const R = this.rival,
       q = this.foe;
     Object.assign(q, { heading: R.heading, pitch: R.pitch, bank: R.bank, gs: hyp(R.v[0], R.v[2]), power: 0.75 + R.burn * 0.25 });
@@ -393,7 +396,7 @@ export class Duel extends Mission {
     for (const e of q.f.engines) e.ab = R.burn > 0.06 ? R.burn : 0;
     this.live = [...R.p, R.heading, R.pitch, R.bank, R.burn];
   }
-  private record() {
+  protected record() {
     const t = this.sim.replay.t,
       T = this.tape;
     if (T.length && t - T[T.length - 1][0] < 0.1) return;
@@ -401,7 +404,7 @@ export class Duel extends Mission {
     if (T.length > 9000) T.splice(0, 600);
   }
   /** Puts the other aircraft where it was at this moment of the replay. */
-  private replayed(t: number) {
+  protected replayed(t: number) {
     const T = this.tape;
     if (T.length < 2) return;
     let a = 0,
@@ -416,7 +419,7 @@ export class Duel extends Mission {
       k = clamp((t - A[0]) / (B[0] - A[0] || 1), 0, 1);
     this.pose(A.map((v, i) => (i === 4 || i === 6 ? v + angle(B[i] - v) * k : v + (B[i] - v) * k)).slice(1));
   }
-  private pose(s: number[]) {
+  protected pose(s: number[]) {
     const q = this.foe;
     q.p = s.slice(0, 3);
     [q.heading, q.pitch, q.bank] = s.slice(3, 6);
@@ -435,8 +438,27 @@ export class Duel extends Mission {
     this.foe.draw(eye, this.sim.delta, true);
     this.marks(eye);
   }
+  /** What the circle asks for. */
+  protected hint(s: ReturnType<typeof sight>) {
+    const L = this.mine;
+    if (this.phase !== 'fight') return tr`${Math.ceil(this.left)} 秒後開始`;
+    if (!L.on) return s.off >= LOCK.find ? '' : this.sim.coarse ? tr('按「鎖定」') : tr('按 Enter 鎖定');
+    if (L.settle) return tr('鎖定中');
+    return (
+      {
+        far: tr('再靠近一點'),
+        near: tr('太近了，拉開一點'),
+        rear: tr('繞到對手後方'),
+        aim: tr('把對手放進圓圈'),
+      }[lacking(s)] ?? tr`保持住，還要 ${Math.max(0, LOCK.need - L.held).toFixed(1)} 秒`
+    );
+  }
+  /** The warning while the other pilot holds a lock. */
+  protected alarm(from: string) {
+    return tr`被鎖定！對手在${from}，快轉彎`;
+  }
   /** Everything drawn over the view: the box round the other aircraft, the circle to hold it in, and the warning. */
-  private marks(eye: { x: number; y: number; z: number }) {
+  protected marks(eye: { x: number; y: number; z: number }) {
     const { sim, cv } = this,
       ui = sim.ui,
       w = innerWidth,
@@ -536,7 +558,7 @@ export class Duel extends Mission {
       });
       text(range, x - Math.cos(a) * 38, y - Math.sin(a) * 30, colour);
     }
-    if (this.phase !== 'join') {
+    if (this.phase !== 'join' && this.phase !== 'over') {
       // the circle the other aircraft has to stay in, round the nose
       const q = cam(me.nose);
       if (q.z < -0.1) {
@@ -545,22 +567,7 @@ export class Duel extends Mission {
         g.setLineDash([3, 9]);
         line(L.on && !why ? RED : 'rgba(125,255,166,.75)', 1.6, () => g.arc(x, y, R, 0, 6.2832));
         g.setLineDash([]);
-        const t = !fighting
-          ? tr`${Math.ceil(this.left)} 秒後開始`
-          : !L.on
-            ? s.off < LOCK.find
-              ? sim.coarse
-                ? tr('按「鎖定」')
-                : tr('按 Enter 鎖定')
-              : ''
-            : L.settle
-              ? tr('鎖定中')
-              : ({
-                  far: tr('再靠近一點'),
-                  near: tr('太近了，拉開一點'),
-                  rear: tr('繞到對手後方'),
-                  aim: tr('把對手放進圓圈'),
-                }[why] ?? tr`保持住，還要 ${Math.max(0, LOCK.need - L.held).toFixed(1)} 秒`);
+        const t = this.hint(s);
         if (t) text(t, x, Math.min(y + R + 16, h - 120), L.on ? colour : GREEN, 16);
       }
     }
@@ -569,7 +576,7 @@ export class Duel extends Mission {
         a = angle(Math.atan2(v[0], -v[2]) - sim.f.heading) / DEG,
         from = Math.abs(a) > 150 ? tr('正後方') : a > 0 ? (a > 90 ? tr('右後方') : tr('右前方')) : a < -90 ? tr('左後方') : tr('左前方'),
         y = h * (w < h ? 0.42 : h < 500 ? 0.4 : 0.3);
-      text(tr`被鎖定！對手在${from}，快轉彎`, w / 2, y, RED, 19);
+      text(this.alarm(from), w / 2, y, RED, 19);
       line('rgba(255,91,73,.35)', 5, () => {
         g.moveTo(w / 2 - 70, y + 18);
         g.lineTo(w / 2 + 70, y + 18);

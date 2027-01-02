@@ -74,6 +74,8 @@ export class Rival implements Body {
   rock = 0;
   mood: 'weave' | 'attack' | 'defend' = 'weave';
   skill: Skill;
+  /** Shot down: no longer flown, only falls. */
+  falling = false;
   private aim: Vec = [0, 0, -1];
   private want = 230;
   private t = 0;
@@ -137,6 +139,16 @@ export class Rival implements Body {
   }
   /** One step of flight. me: the player's aircraft. */
   step(dt: number, me: Body) {
+    if (this.falling) {
+      const d = unit(this.v),
+        now = unit(across(this.lift, d));
+      this.lift = unit(add(now, cross(d, now), 2.5 * dt));
+      this.n = this.burn = 0;
+      this.v = add([this.v[0] * (1 - 0.12 * dt), this.v[1], this.v[2] * (1 - 0.12 * dt)], [0, -G * dt, 0]);
+      this.p = add(this.p, this.v, dt);
+      this.p[1] = Math.max(this.p[1], 0);
+      return this.pose();
+    }
     const K = this.skill,
       V = Math.max(60, len(this.v)),
       d = times(this.v, 1 / V);

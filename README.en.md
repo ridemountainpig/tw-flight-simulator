@@ -10,7 +10,7 @@ Fly all over Taiwan in your browser, on a phone or a computer, with nothing to i
 - Sky, clouds, sea and daylight computed in real time
 - 19 aircraft, from a Cessna 172 and an A380 to fighters and helicopters, with clickable cockpits
 - Cold starts, air traffic control, autopilot and ILS, or let the computer fly the whole trip
-- Lessons, landing challenges, races, practice duels between fighters, a career and emergency practice
+- Lessons, landing challenges, races, air combat and practice duels between fighters, a career and emergency practice
 - Interface in Traditional Chinese, English and Japanese
 
 | | |
