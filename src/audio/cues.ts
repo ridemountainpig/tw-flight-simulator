@@ -81,6 +81,17 @@ const CUES = {
     const u = t % 0.25;
     return Math.tanh(2 * sin(2350, t)) * (0.5 + 0.5 * Math.tanh(4 * sin(62, t))) * gate(u, 0.17, 0.004) * 0.8;
   }),
+  /** Birds against the airframe and into a fan: thuds, then the bang of a surging engine. */
+  birds: cue(
+    1.5,
+    0.75,
+    (t, n, s) =>
+      snap(t, s, 120, 26, 0.9) +
+      snap(t - 0.09, s, 95, 30, 0.9) * 0.8 +
+      snap(t - 0.16, s, 140, 34, 0.9) * 0.6 +
+      [0.34, 0.62, 0.95].reduce((v, a) => v + snap(t - a, n * 0.7 + s, 74, 15, 0.7), 0) +
+      (t > 0.34 ? s * 0.5 * Math.exp(-(t - 0.34) * 2.6) : 0),
+  ),
   /** Gear not down. */
   horn: cue(1, 0.12, (t) => Math.tanh(2.4 * (sin(312, t) + 0.5 * sin(318, t))) * gate(t, 0.92, 0.015) * 0.8),
   // ---------- switches: each has its own weight in the hand ----------

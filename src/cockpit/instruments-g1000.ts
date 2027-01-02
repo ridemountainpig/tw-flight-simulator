@@ -166,9 +166,24 @@ export function g1000pfd(g, sim: Sim) {
   }
   const wd = Math.hypot(f.windNow[0], f.windNow[2]) / KT;
   text(g, `WIND ${pad(windFrom(f.windNow))}°/${Math.round(wd)}`, 60, 330, C.white, 12);
-  text(g, `OAT ${Math.round(sys.oat)}°C`, 50, 400, C.white, 12);
-  text(g, clock(sim), 590, 400, C.white, 13);
+  text(g, `OAT ${Math.round(sys.oat)}°C`, 50, 394, C.white, 12);
   caution(g, sim, cx, 92);
+  g.fillStyle = 'rgba(12,17,22,.86)';
+  g.fillRect(430, 386, 210, 17);
+  text(g, `XPDR ${sim.squawk ?? '1200'} ALT`, 438, 395, C.green, 12, 'left');
+  text(g, `LCL ${clock(sim)}`, 634, 395, C.white, 12, 'right');
+  softkeys(g, ['', 'INSET', '', 'PFD', '', 'CDI', '', 'XPDR', 'IDENT', 'TMR/REF', 'NRST', 'ALERTS']);
+}
+/** The labels above the twelve keys along the lower edge. */
+function softkeys(g: CanvasRenderingContext2D, l: string[]) {
+  g.fillStyle = '#0c1116';
+  g.fillRect(0, 403, 640, 17);
+  l.forEach((t, i) => {
+    g.strokeStyle = '#4b5660';
+    g.lineWidth = 1;
+    line(g, (i * 640) / 12, 404, (i * 640) / 12, 420);
+    if (t) text(g, t, ((i + 0.5) * 640) / 12, 412, C.white, 10);
+  });
 }
 /** The G1000 multifunction display: map with the engine strip. */
 export function g1000mfd(g: CanvasRenderingContext2D, sim: Sim) {
@@ -183,7 +198,7 @@ export function g1000mfd(g: CanvasRenderingContext2D, sim: Sim) {
   g.rect(0, 0, 508, 394);
   g.clip();
   chart(g, sim, 508, 394, { radius: sys.range * NM * 0.5, up: f.heading });
-  text(g, `${sys.range / 2} NM`, 496, 380, C.cyan, 14, 'right');
+  text(g, `${sys.range / 2} NM`, 496, 364, C.cyan, 14, 'right');
   g.restore();
   g.fillStyle = '#0c1116';
   g.fillRect(0, 0, W, 26);
@@ -211,8 +226,36 @@ export function g1000mfd(g: CanvasRenderingContext2D, sim: Sim) {
     g.fill();
   };
   const rpm = Math.round(e.n1 * 2700);
-  dial(g, 66, 78, 42, e.n1, rpm, C.white, 1.05);
-  text(g, 'RPM', 66, 58, C.white, 11);
+  {
+    // tachometer: green from 2100 to 2700, red above
+    const A = (v: number) => Math.PI * (0.95 + 1.2 * clamp(v / 3000, 0, 1)),
+      arc = (a: number, b: number, c: string, w: number) => {
+        g.strokeStyle = c;
+        g.lineWidth = w;
+        g.beginPath();
+        g.arc(66, 80, 42, A(a), A(b));
+        g.stroke();
+      };
+    arc(0, 3000, C.white, 2);
+    arc(2100, 2700, C.green, 6);
+    arc(2700, 2760, C.red, 9);
+    g.strokeStyle = C.white;
+    g.lineWidth = 1.5;
+    for (let v = 0; v <= 3000; v += 500)
+      line(g, 66 + Math.cos(A(v)) * 36, 80 + Math.sin(A(v)) * 36, 66 + Math.cos(A(v)) * 42, 80 + Math.sin(A(v)) * 42);
+    g.fillStyle = rpm > 2710 ? C.red : C.white;
+    g.save();
+    g.translate(66, 80);
+    g.rotate(A(rpm));
+    g.beginPath();
+    g.moveTo(40, 0);
+    g.lineTo(14, -4);
+    g.lineTo(14, 4);
+    g.fill();
+    g.restore();
+    text(g, 'RPM', 66, 80, C.white, 11);
+    text(g, rpm, 66, 98, rpm > 2710 ? C.red : C.white, 19, 'center', 700);
+  }
   const on = e.run ? 1 : 0;
   bar(130, 'FFLOW GPH', e.flow / 0.0105, (e.flow * 1320).toFixed(1));
   bar(166, 'OIL PRES', on * 0.6, on ? 'OK' : '0');
@@ -221,5 +264,6 @@ export function g1000mfd(g: CanvasRenderingContext2D, sim: Sim) {
   bar(274, 'VAC', on * 0.55, on ? '5.2' : '0');
   bar(310, 'FUEL L GAL', f.fuel / 144, (f.fuel / 5.44).toFixed(0), 0.12, 1);
   bar(346, 'FUEL R GAL', f.fuel / 144, (f.fuel / 5.44).toFixed(0), 0.12, 1);
-  text(g, `VOLTS ${sys.bat ? (on ? 28.0 : 24.4) : 0}`, 10, 396, C.white, 12, 'left');
+  text(g, `VOLTS ${sys.bat ? (on ? 28.0 : 24.4) : 0}`, 10, 384, C.white, 12, 'left');
+  softkeys(g, ['ENGINE', '', '', 'MAP', '', '', '', '', '', 'DCLTR', '', 'CHKLIST']);
 }

@@ -49,7 +49,7 @@ function bar(g, x: number, y: number, h: number, v: number, hi: number, amber: n
   g.strokeStyle = R;
   g.lineWidth = 4;
   L(g, x - 15, at(red), x + 21, at(red));
-  T(g, fmt(v), x, y - 16, c, 23, 'center', 700);
+  T(g, fmt(v), x, y - 16, c, fmt(v) > 99 ? 19 : 22, 'center', 700);
   if (t) T(g, t, x, y + h + 17, W, 18);
 }
 const alerts = (g, sim, x: number, y: number, n: number, w?) => {
@@ -229,16 +229,16 @@ const DRAW = {
     const f = sim.f,
       q = figures(f),
       t = (s: string, x: number) => T(g, s, x, 30, C, 19, 'center', 700);
-    t('TRQ %', 66);
-    bar(g, 40, 76, 190, q.trq[0], 120, 100, 110, '1');
-    bar(g, 92, 76, 190, q.trq[1], 120, 100, 110, '2');
-    t('% RPM', 200);
-    q.np.forEach((v: number, i: number) => bar(g, i ? 240 : 156, 76, 190, v, 120, 101, 105, `${i + 1}`));
-    bar(g, 198, 76, 190, q.nr, 120, 101, 110, 'R');
-    t('TGT °C', 316);
-    q.tgt.forEach((v: number, i: number) => bar(g, i ? 342 : 290, 76, 190, v, 1000, 810, 878, `${i + 1}`));
+    t('TRQ %', 57);
+    bar(g, 34, 76, 190, q.trq[0], 120, 100, 110, '1');
+    bar(g, 80, 76, 190, q.trq[1], 120, 100, 110, '2');
+    t('% RPM', 188);
+    q.np.forEach((v: number, i: number) => bar(g, i ? 234 : 142, 76, 190, v, 120, 101, 105, `${i + 1}`));
+    bar(g, 188, 76, 190, q.nr, 120, 101, 110, 'R');
+    t('TGT °C', 320);
+    q.tgt.forEach((v: number, i: number) => bar(g, i ? 344 : 296, 76, 190, v, 1000, 810, 878, `${i + 1}`));
     t('NG %', 432);
-    q.ng.forEach((v: number, i: number) => bar(g, i ? 456 : 406, 76, 190, v, 110, 99, 102, `${i + 1}`));
+    q.ng.forEach((v: number, i: number) => bar(g, i ? 454 : 408, 76, 190, v, 110, 99, 102, `${i + 1}`));
     g.strokeStyle = D;
     g.lineWidth = 2;
     L(g, 0, 306, 480, 306);

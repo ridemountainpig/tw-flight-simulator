@@ -1,5 +1,7 @@
 // The 787 flight deck: four wide displays, aft pedestal and overhead.
 
+import { eicas, engineFoot, lower, reference } from './instruments-boeing';
+import { flightData, profile } from './instruments-airbus';
 import { round } from './cabin';
 import { clamp, Shape } from '../core/core';
 import { STYLE, wires, on, over, gearLever, GREEN, AMBER, glareshield, lamp1, RED, WHITE, body, small, housing, CYAN } from './deck';
@@ -47,10 +49,10 @@ export function b787(pit, X) {
   for (const k of [1, -1]) {
     scr(
       k * 565,
-      pit.duo((g, m) => pit.clockPage(g, m), I.pfdBoeing),
+      pit.duo((g, m) => pit.clockPage(g, m), I.pfdBoeing, [flightData, reference]),
       k > 0 ? 1 : 5,
     );
-    scr(k * 224, k > 0 ? pit.duo(nd, instrumentsSystems.eicas) : pit.duo(instrumentsSystems.systemPage, nd), k > 0 ? 3 : 7);
+    scr(k * 224, k > 0 ? pit.duo(nd, eicas, [profile, engineFoot]) : pit.duo(lower, nd, [flightData, profile]), k > 0 ? 3 : 7);
   }
   // Centre strip: standby display, gear lever, autobrake, ground proximity keys
   {
@@ -69,7 +71,14 @@ export function b787(pit, X) {
     return !s.dc ? ['', ''] : g > 0.95 ? ['DOWN', GREEN] : g < 0.05 ? ['', ''] : ['▨▨', AMBER];
   };
   P.key(785, 98, 'GEAR', lamp, null, { w: 20, h: 13 })
-    .key(785, 124, 'ALTN GEAR', () => ['', '', 'NORM', '#8b8f92'], null, { w: 17, h: 13, cover: undefined })
+    .key(
+      785,
+      124,
+      'ALTN GEAR',
+      () => (sim.f.gravity ? ['DOWN', AMBER] : ['', '', 'NORM', '#8b8f92']),
+      () => sim.do('gearAlt'),
+      { id: 'gearAlt', w: 17, h: 13, cover: undefined },
+    )
     .key(
       785,
       150,
@@ -149,7 +158,7 @@ export function b787(pit, X) {
       0.306,
       0.2,
       1024,
-      pit.duo((g, m) => pit.page(g, m, m.sys.mcdu ?? 'F-PLN'), instrumentsSystems.systemPage),
+      pit.duo((g, m) => pit.page(g, m, m.sys.mcdu ?? 'F-PLN'), lower, [reference, flightData]),
       { rate: 10, bezel: '#23272a' },
     );
   }

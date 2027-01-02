@@ -2,7 +2,8 @@
 // Same frame as the flight deck: x left, y up, z forward, metres, origin at the passenger's eye in a left window seat.
 import { THREE, V, DEG, Shape, OVER, canvas, texture, once } from '../core/core';
 import { Cockpit } from '../cockpit/cockpit';
-import { round, tablet } from '../cockpit/cabin';
+import { round } from '../cockpit/cabin';
+import { tablet } from '../cockpit/tablet';
 import { chart } from '../cockpit/instruments-map';
 import { pad, bank, head, curtain, LEAN, BACK, SCREEN, type SeatStyle } from './seats';
 import type { Sim } from '../main';

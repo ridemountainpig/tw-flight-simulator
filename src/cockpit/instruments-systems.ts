@@ -7,7 +7,7 @@ import type { Sim } from '../main';
 const PAGES = ['ENG', 'BLEED', 'PRESS', 'ELEC', 'HYD', 'FUEL', 'APU', 'COND', 'DOOR', 'WHEEL', 'F/CTL', 'CRUISE'];
 export { PAGES };
 /** Airbus lower display: the system pages. */
-export function systemPage(g, sim) {
+export function systemPage(g, sim, title?: string) {
   const { f, sys } = sim,
     T = f.type,
     n = f.n;
@@ -41,10 +41,13 @@ export function systemPage(g, sim) {
       g.stroke();
       (open ? v : !v) ? line(g, x, y - 13, x, y + 13) : line(g, (x as any) - 13, y, (x as any) + 13, y);
     };
-  W({ DOOR: 'DOOR/OXY', ENG: 'ENGINE' }[P] ?? P, 60, 20, C.white, 20);
-  g.strokeStyle = C.white;
-  g.lineWidth = 2;
-  line(g, 14, 33, 106, 33);
+  if (title) W(title, 14, 20, C.cyan, 18, 'left');
+  else {
+    W({ DOOR: 'DOOR/OXY', ENG: 'ENGINE' }[P] ?? P, 60, 20, C.white, 20);
+    g.strokeStyle = C.white;
+    g.lineWidth = 2;
+    line(g, 14, 33, 106, 33);
+  }
   const run = f.engines.map((e) => e.run),
     X = n === 4 ? [80, 190, 322, 432] : [140, 372];
   if (P === 'ENG') {
@@ -364,98 +367,5 @@ export function systemPage(g, sim) {
   W(`GW ${Math.round(f.mass / 100) * 100} KG`, 412, 486, C.green, 16);
 }
 export const clock = (sim: Sim) => `${pad(((sim.minuteOfDay / 60) | 0) % 24, 2)} H ${pad((sim.minuteOfDay % 60) | 0, 2)}`;
-/** Boeing engine display with crew alerts. */
-export function eicas(g, sim) {
-  const { f, sys } = sim,
-    T = f.type;
-  black(g, 512, 512);
-  text(g, `TAT ${Math.round(f.temp - 273 + f.tas ** 2 / 2010)}c`, 20, 18, C.white, 15, 'left');
-  text(g, f.controls.throttle > 0.95 ? 'TO' : f.controls.throttle > 0.6 ? 'CLB' : 'CRZ', 190, 18, C.green, 17);
-  const xs = [96, 256];
-  f.engines.forEach((e, i) => {
-    const x = xs[i];
-    for (const [y, v, l] of [
-      [88, e.n1, (e.n1 * 100).toFixed(1)],
-      [196, e.egt / 900, Math.round(e.egt)],
-    ]) {
-      const a = Math.PI * 1.17 * clamp(v, 0, 1.1);
-      g.fillStyle = '#3b444c';
-      g.beginPath();
-      g.moveTo(x, y);
-      g.arc(x, y, 50, 0, a);
-      g.fill();
-      g.strokeStyle = C.white;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(x, y, 50, 0, Math.PI * 1.17);
-      g.stroke();
-      line(g, x, y, x + Math.cos(a) * 50, y + Math.sin(a) * 50);
-      g.strokeRect(x + 2, y - 38, 74, 28);
-      text(g, l, x + 72, y - 23, C.white, 20, 'right', 700);
-    }
-    text(g, (e.n2 * 100).toFixed(1), x, 276, C.white, 19);
-    text(g, (e.flow * 3.6).toFixed(2), x, 304, C.white, 19);
-    if (f.rev > 0.1) text(g, 'REV', x + 30, 42, f.rev > 0.9 ? C.green : C.amber, 16);
-  });
-  for (const [t, y] of [
-    ['N1', 120],
-    ['EGT', 226],
-    ['N2', 276],
-    ['FF', 304],
-  ])
-    text(g, t, 176, y, C.cyan, 14);
-  const tot = f.fuel / 1000,
-    w = Math.min(f.fuel, T.fuelMax * 0.6) / 2000;
-  text(g, 'FUEL QTY  KG X1000', 180, 340, C.cyan, 14);
-  text(g, w.toFixed(2), 80, 366, C.white, 20);
-  text(g, Math.max(0, tot - 2 * w).toFixed(2), 180, 366, C.white, 20);
-  text(g, w.toFixed(2), 280, 366, C.white, 20);
-  text(g, 'TOTAL', 130, 396, C.cyan, 14);
-  text(g, tot.toFixed(2), 210, 396, C.white, 20);
-  g.strokeStyle = C.grey;
-  g.lineWidth = 2;
-  line(g, 344, 8, 344, 504);
-  let y = 26;
-  for (const [l, t] of sys.alerts) {
-    text(g, t.slice(0, 16), 352, y, l === 3 ? C.red : C.amber, 15, 'left', 700);
-    y += 22;
-  }
-  for (const t of sys.memos()) {
-    text(g, t.slice(0, 16), 352, y, C.white, 14, 'left');
-    y += 20;
-  }
-  const G = f.gear,
-    last = T.flapName.length - 1;
-  if (G > 0.02 || !f.onGround) {
-    const c = G > 0.95 ? C.green : C.amber;
-    for (const [x, yy] of [
-      [400, 330],
-      [456, 330],
-      [428, 300],
-    ])
-      if (G > 0.02) {
-        g.strokeStyle = c;
-        g.lineWidth = 2;
-        g.strokeRect(x - 24, yy - 13, 48, 26);
-        text(g, G > 0.95 ? 'DOWN' : '////', x, yy, c, 13);
-      }
-    text(g, 'GEAR', 428, 358, C.cyan, 13);
-  }
-  g.strokeStyle = C.white;
-  g.strokeRect(400, 380, 22, 90);
-  g.fillStyle = C.white;
-  g.fillRect(400, 380, 22, (90 * f.flap) / last);
-  g.strokeStyle = Math.abs(f.flap - f.controls.flaps) > 0.05 ? C.magenta : C.green;
-  g.lineWidth = 3;
-  line(g, 394, 380 + (90 * f.controls.flaps) / last, 428, 380 + (90 * f.controls.flaps) / last);
-  text(g, T.flapName[f.controls.flaps], 446, 380 + (90 * f.controls.flaps) / last, g.strokeStyle, 18);
-  text(g, 'FLAPS', 412, 488, C.cyan, 13);
-  text(g, 'HYD', 40, 440, C.cyan, 14, 'left');
-  text(g, f.powered ? 'A 3000   B 3000' : 'A 0   B 0', 90, 440, C.white, 16, 'left');
-  text(g, 'OIL P', 40, 466, C.cyan, 14, 'left');
-  f.engines.forEach((e, i: number) => text(g, Math.round(e.n2 * 55), 130 + i * 70, 466, C.white, 16));
-  text(g, 'VIB', 40, 492, C.cyan, 14, 'left');
-  f.engines.forEach((e, i: number) => text(g, (e.n1 * 0.6).toFixed(1), 130 + i * 70, 492, C.white, 16));
-}
 /** Flight management display unit. */
 export const MCDU = ['F-PLN', 'INIT', 'PERF', 'PROG', 'FUEL', 'RAD', 'DATA'];

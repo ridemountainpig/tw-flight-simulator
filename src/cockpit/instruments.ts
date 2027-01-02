@@ -2,6 +2,7 @@
 export * from './instruments-systems';
 export * from './instruments-map';
 export * from './instruments-g1000';
+import { fmc } from './instruments-boeing';
 import { DEG, KT, FT, NM, clamp, wrap, angle, windFrom } from '../core/core';
 import { AIRPORTS } from '../world/airport';
 import type { Sim } from '../main';
@@ -549,7 +550,7 @@ export function pfdBoeing(g: CanvasRenderingContext2D, sim: Sim, k = 1) {
     s = f.speeds();
   g.save();
   g.beginPath();
-  g.rect(16, 72, 92, 320);
+  g.rect(16, 72, 102, 320);
   g.clip();
   g.fillStyle = TAPE;
   g.fillRect(16, 72, 70, 320);
@@ -1116,6 +1117,7 @@ export function mcdu(g, sim, page = sim.sys.mcdu ?? 'F-PLN') {
   // 400 x 340
   const { f, plan, ap } = sim,
     W = 400;
+  if (f.type.maker === 'boeing' || f.type.biz) return fmc(g, sim, page);
   black(g, W, 340);
   const T = (t: string | number, x: number, y: number, c = C.white, s = 17, a = 'left') => text(g, t, x, y, c, s, a),
     row = (i: number) => 58 + i * 42,
@@ -1242,9 +1244,35 @@ export function standby(g: CanvasRenderingContext2D, sim: Sim) {
   g.fillStyle = '#2a323a';
   g.fillRect(0, 22, 55, 194);
   g.fillRect(201, 22, 55, 194);
+  // the scales run past the figures in the middle
+  g.save();
+  g.beginPath();
+  g.rect(0, 22, 55, 194);
+  g.rect(201, 22, 55, 194);
+  g.clip();
+  g.strokeStyle = C.white;
+  g.lineWidth = 1.5;
+  const kt = f.ias / KT,
+    ft = altText(sim);
+  for (let v = Math.ceil((kt - 42) / 10) * 10; v < kt + 42; v += 10) {
+    if (v < 0) continue;
+    const y = 118 + (kt - v) * 2.4;
+    line(g, 47, y, 55, y);
+    if (!(v % 20)) text(g, v, 43, y, C.white, 13, 'right');
+  }
+  for (let v = Math.ceil((ft - 420) / 100) * 100; v < ft + 420; v += 100) {
+    const y = 118 + (ft - v) * 0.24;
+    line(g, 201, y, 208, y);
+    if (!(v % 200)) text(g, v, 253, y, C.white, 12, 'right');
+  }
+  g.restore();
   g.fillStyle = '#000';
   g.fillRect(2, 104, 52, 28);
   g.fillRect(202, 104, 54, 28);
+  g.strokeStyle = C.white;
+  g.lineWidth = 1.5;
+  g.strokeRect(2, 104, 52, 28);
+  g.strokeRect(202, 104, 53, 28);
   text(g, Math.round(f.ias / KT), 50, 119, C.green, 20, 'right');
   text(g, Math.round(altText(sim) / 20) * 20, 253, 119, C.green, 17, 'right');
   g.strokeStyle = C.yellow;
@@ -1253,44 +1281,4 @@ export function standby(g: CanvasRenderingContext2D, sim: Sim) {
   line(g, 168, 118, 144, 118, 138, 126);
   text(g, sim.sys.std ? 'STD' : sim.sys.baro, 128, 236, C.cyan, 16);
   text(g, `M ${f.mach.toFixed(2).slice(1)}`, 28, 236, C.green, 14);
-}
-
-/** Head-up display symbology. */
-export function hud(g: CanvasRenderingContext2D, sim: Sim, w: number, h: number) {
-  const { f, ap } = sim;
-  g.clearRect(0, 0, w, h);
-  const c = '#43ff6b';
-  g.strokeStyle = c;
-  g.lineWidth = 2;
-  const cx = w / 2,
-    cy = h * 0.46,
-    px = w / 34.8;
-  g.save();
-  g.translate(cx, cy);
-  g.rotate(-f.bank);
-  g.translate(0, (f.pitch / DEG) * px);
-  line(g, -w, 0, -px * 1.4, 0);
-  line(g, px * 1.4, 0, w, 0);
-  for (let p = -20; p <= 30; p += 5)
-    if (p) {
-      line(g, -px * 3, -p * px, -px * 1.4, -p * px);
-      line(g, px * 1.4, -p * px, px * 3, -p * px);
-      text(g, Math.abs(p), px * 3.8, -p * px, c, 15);
-    }
-  const dx = (angle(f.track - f.heading) / DEG) * px,
-    dy = (-f.path / DEG) * px;
-  g.beginPath();
-  g.arc(dx, dy, 9, 0, 7);
-  g.stroke();
-  line(g, dx - 26, dy, dx - 9, dy);
-  line(g, dx + 9, dy, dx + 26, dy);
-  g.restore();
-  text(g, Math.round(f.ias / KT), w * 0.14, cy, c, 24);
-  text(g, Math.round(altText(sim) / 10) * 10, w * 0.86, cy, c, 24);
-  text(g, Math.round(((f.v[1] / FT) * 60) / 50) * 50, w * 0.86, cy + 28, c, 15);
-  text(g, pad(f.heading / DEG), cx, h * 0.92, c, 20);
-  if (f.agl < 300) text(g, Math.round(f.agl / FT), cx, h * 0.78, c, 22);
-  if (ap.beam?.valid) {
-    line(g, cx - clamp(ap.beam.loc, -2, 2) * 40, h * 0.86, cx - clamp(ap.beam.loc, -2, 2) * 40, h * 0.89);
-  }
 }

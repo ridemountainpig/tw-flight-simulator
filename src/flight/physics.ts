@@ -76,6 +76,9 @@ export class Flight {
   want: { pitch: number; bank: number; hdg: number; lift: any; alt?: any; sum?: any; trimB?: any; sumB?: any; spd?: number; set?: boolean };
   lastFwd: number;
   canopy: any;
+  /** The wheels stay locked up when they are asked for; gravity: let down by the emergency release, which cannot be taken back in the air. */
+  gearJam = false;
+  gravity = false;
   stabAuto: any;
   world: World;
   type: AircraftType;
@@ -126,6 +129,8 @@ export class Flight {
   holdPath: number;
   steerAngle: number;
   braking: number;
+  /** Share of the brake linings used up, 0 to 1. */
+  worn = 0;
   skid: number;
   onGround: boolean;
   spun: number;
@@ -233,7 +238,7 @@ export class Flight {
       });
     Object.assign(this, {
       flap: flaps,
-      gear: gear || this.type.fixedGear ? 1 : 0,
+      gear: (gear && !(this.gearJam && !this.gravity && speed > 5)) || this.type.fixedGear ? 1 : 0,
       spoil: 0,
       rev: 0,
       onGround: false,
@@ -480,7 +485,10 @@ export class Flight {
       this.thrust = push;
       c.flaps = Math.min(c.flaps, T.flapMax.length - 1);
       this.flap = toward(this.flap, c.flaps, dt / 4);
-      if (!T.fixedGear) this.gear = toward(this.gear, c.gear ? 1 : 0, dt / (T.gearTime ?? 9));
+      if (!T.fixedGear) {
+        const down = this.gravity || (c.gear && !(this.gearJam && this.gear < 0.95));
+        if (down || !c.gear) this.gear = toward(this.gear, down ? 1 : 0, dt / ((T.gearTime ?? 9) * (this.gravity ? 1.8 : 1)));
+      }
       const firm = ground && this.gs > 18 && c.throttle < 0.08 && (c.armed || c.reverse) && !mil;
       this.spoil = toward(this.spoil, firm ? 1 : c.spoilers * (ground ? 1 : 0.55), dt * 1.6);
       if (T.prop) this.spoil = 0;
@@ -679,6 +687,7 @@ export class Flight {
     let hit = 0;
     const brake = Math.max(c.brake, c.park || T.skids ? 1 : 0, this.autoBrake * [0, 0.45, 0.7, 1][c.auto] || 0);
     this.braking = ground ? brake : 0;
+    const bite = brake * (1 - 0.5 * smooth((this.worn - 0.85) / 0.15)); // linings near their end no longer hold as well
     this.skid = 0;
     if (this.gear > 0.95)
       for (let i = 0; i < T.wheels.length; i++) {
@@ -708,7 +717,7 @@ export class Flight {
         const along = dot(vel, ahead),
           over = dot(vel, side),
           grip = paved ? 0.44 - 0.17 * slick : 0.25,
-          roll = (paved ? 0.014 : T.heli ? 0.04 : 0.07) + (wheel.nose ? 0 : brake * grip),
+          roll = (paved ? 0.014 : T.heli ? 0.04 : 0.07) + (wheel.nose ? 0 : bite * grip),
           Fa = this.push ? 0 : -N * roll * clamp(along / 0.4, -1, 1),
           Fs = -N * clamp(over * 0.6, -0.65 + 0.25 * slick, 0.65 - 0.25 * slick),
           F = [ahead[0] * Fa + side[0] * Fs, N, ahead[2] * Fa + side[2] * Fs];

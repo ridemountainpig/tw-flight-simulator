@@ -1,11 +1,13 @@
 // Flight decks. Panels are drawn from a description of their switches, so every switch can be seen, clicked and read back.
 // Cockpit frame: x left, y up, z forward, metres, origin on the centreline at the pilot's eye height.
+import { eicas } from './instruments-boeing';
 import { THREE, V, DEG, KT, FT, clamp, smooth, mix, wrap, canvas, material, texture, lean, LITE, white, Shape, OVER } from '../core/core';
 import * as S from '../render/shaders';
 import * as I from './instruments';
 import * as instrumentsMap from './instruments-map';
 import * as instrumentsSystems from './instruments-systems';
-import { filled, GRID, Sunbeam, round, pipe, rim, screw, post, seat, glazing, fittings, tablet } from './cabin';
+import { filled, GRID, Sunbeam, round, pipe, rim, screw, post, seat, glazing, fittings } from './cabin';
+import { tablet } from './tablet';
 import { profile } from './instruments-airbus';
 import type { Foot } from './instruments-airbus';
 import { STYLE, tone } from './deck';
@@ -20,6 +22,7 @@ import { c172 } from './deck-c172';
 import { b787 } from './deck-b787';
 import { b737 } from './deck-b737';
 import { atr } from './deck-atr';
+import { headUp } from './hgs';
 import { f16 } from './deck-f16';
 import { uh60 } from './deck-uh60';
 import { r44 } from './deck-r44';
@@ -163,11 +166,19 @@ export class Cockpit {
     else this.liner(m);
   }
   /** Combiner of a head-up display: metres, pixels across and what it shows. */
-  hudGlass(shape: Shape, w: number, h: number, px: number, draw) {
+  hudGlass(
+    shape: Shape,
+    w: number,
+    h: number,
+    px: number,
+    draw,
+    extra: any = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
+    part?: THREE.Matrix4,
+  ) {
     const cv = canvas(px, Math.round((px * h) / w)),
       tex = texture(cv, { flipY: true }),
       o: any = { cv, g: cv.getContext('2d'), tex, w, h, draw, rate: 1, clear: true };
-    o.mesh = this.mesh(shape, tex, undefined, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    o.mesh = this.mesh(shape, tex, part, extra);
     this.glass = o;
     this.screens.push(o);
     return o;
@@ -460,12 +471,7 @@ export class Cockpit {
     if (win) corner(this, X, st, T.base ?? T.id);
     this.compass(0, win ? 0.315 : 0.33, win ? 0.83 : 0.86);
     if (!deck) for (const s of [1, -1]) this.dome(s * X(0.34), 0.415, 0.36);
-    if (T.id === 'B787')
-      for (const s of [1, -1]) {
-        B.push(0, -0.02, 0.07);
-        this.hud(s * X(0.53));
-        B.pop();
-      }
+    if (T.id === 'B787') headUp(this, this.eye.x);
     fittings(this, X, { win, brow, sill, roof, wall, grey, A, id: T.base ?? T.id, PANES, deck, st });
     const panes = [],
       tint = [];
@@ -668,56 +674,6 @@ export class Cockpit {
       },
       { tip: '操縱盤：用鍵盤 WASD 或搖桿操作', r: 0.1 },
     );
-  }
-  hud(x: number) {
-    const B = this.body;
-    B.push(x, -0.008, 0.405, 0, 0);
-    round(B.look('#26292b', 0), 0.275, 0.009, 0.014, 0, -0.104, 0, 0.003, 1);
-    for (const s of [1, -1]) round(B, 0.004, 0.19, 0.008, s * 0.134, -0.1, 0, 0.0015, 1);
-    B.pop();
-    for (const s of [1, -1])
-      pipe(
-        B.look('#7d8488', 1),
-        [
-          [x + s * 0.13, 0.086, 0.405],
-          [x + s * 0.1, 0.12, 0.4],
-          [x + s * 0.045, 0.15, 0.385],
-        ],
-        0.0035,
-      );
-    round(B.look('#30353a', 0), 0.1, 0.022, 0.03, x, 0.142, 0.38, 0.008, 2);
-    pipe(
-      B,
-      [
-        [x, 0.155, 0.38],
-        [x, 0.22, 0.345],
-        [x, 0.3, 0.25],
-        [x, 0.335, 0.2],
-      ],
-      0.009,
-    );
-    round(B.look('#2a2e31', 0), 0.24, 0.09, 0.26, x, 0.32, 0.12, 0.02, 2);
-    if (x < 0) return;
-    const S1 = new Shape()
-        .look('#ffffff', 10)
-        .push(x, -0.028, 0.47, 0, 0)
-        .quad([0.125, -0.09, 0], [-0.125, -0.09, 0], [-0.125, 0.09, 0], [0.125, 0.09, 0])
-        .pop(),
-      cv = canvas(512, 370),
-      tex = texture(cv, { flipY: true }),
-      o: any = {
-        cv,
-        g: cv.getContext('2d'),
-        tex,
-        w: 0.25,
-        h: 0.18,
-        draw: (g: CanvasRenderingContext2D, s: Sim, w: number, h: number) => I.hud(g, s, w, h),
-        rate: 1,
-        clear: true,
-      };
-    o.mesh = this.mesh(S1, tex, undefined, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.glass = o;
-    this.screens.push(o);
   }
 
   /** Pedestal with levers, shared layout. */
@@ -2026,15 +1982,7 @@ export class Cockpit {
           this.duo(I.pfdBoeing, (g, m) => this.clockPage(g, m)),
           { rate: k > 0 ? 1 : 5 },
         );
-        S0(
-          k * 0.255,
-          y - 0.005,
-          0.33,
-          0.21,
-          1024,
-          k > 0 ? this.duo(nd, instrumentsSystems.eicas) : this.duo(instrumentsSystems.eicas, nd),
-          { rate: k > 0 ? 3 : 7 },
-        );
+        S0(k * 0.255, y - 0.005, 0.33, 0.21, 1024, k > 0 ? this.duo(nd, eicas) : this.duo(eicas, nd), { rate: k > 0 ? 3 : 7 });
       }
       S0(0, y + 0.045, 0.09, 0.09, 256, (g, m) => I.standby(g, m), { rate: 4 });
       this.screen(
@@ -2055,7 +2003,7 @@ export class Cockpit {
         S0(k * X(0.68), y, 0.188, 0.188, 512, this.sq(I.pfdBoeing), { rate: k > 0 ? 1 : 3 });
         S0(k * X(0.475), y, 0.188, 0.188, 512, this.sq(nd), { rate: k > 0 ? 3 : 7 });
       }
-      S0(0.16, y, 0.188, 0.188, 512, this.sq(instrumentsSystems.eicas), { rate: 4 });
+      S0(0.16, y, 0.188, 0.188, 512, this.sq(eicas), { rate: 4 });
       this.screen(0, -0.66, 0.885, 34, 0.17, 0.16, 512, this.sq(instrumentsSystems.systemPage), { rate: 6 });
       S0(0.02, y + 0.03, 0.082, 0.082, 256, (g, m) => I.standby(g, m), { rate: 4 });
       this.gearPanel(-0.12, y - 0.005, dz(y) - 0.012, t, false);
@@ -2863,6 +2811,12 @@ export class Cockpit {
       .makeRotationFromQuaternion(new THREE.Quaternion(...q))
       .multiply(new THREE.Matrix4().makeTranslation(-eyeAt.x, -eyeAt.y, -eyeAt.z));
   }
+  paint(o) {
+    o.dark = false;
+    o.g.setTransform(1, 0, 0, 1, 0, 0);
+    o.draw(o.g, this.sim, o.cv.width, o.cv.height);
+    o.tex.needsUpdate = true;
+  }
   refresh(everything = false) {
     const sim = this.sim,
       s = sim.sys,
@@ -2888,10 +2842,7 @@ export class Cockpit {
         }
         continue;
       }
-      o.dark = false;
-      o.g.setTransform(1, 0, 0, 1, 0, 0);
-      o.draw(o.g, sim, o.cv.width, o.cv.height);
-      o.tex.needsUpdate = true;
+      this.paint(o);
     }
     if (everything || this.beat % 6 === 0) {
       let flip = '';

@@ -22,6 +22,7 @@ import { Sound } from './audio/sound';
 import { Alerts } from './audio/alerts';
 import { commandCue, switchCue } from './audio/cues';
 import { Cameras, quick } from './render/cameras';
+import { Keeper } from './play/hangar';
 import { CHALLENGES, LESSONS, Replay, grade, settle, points, save, logbook } from './play/play';
 import { PLACES, taipei101, sky85 } from './core/places';
 import { Mission } from './play/events';
@@ -36,6 +37,7 @@ import { Tutor } from './play/tutor';
 import { Drill } from './play/drills';
 import type { AircraftType, AirportData, FlightOptions, RunwayEnd, Settings, Stand, Vec, Weather, World } from './core/domain';
 import type { Sunbeam } from './cockpit/cabin';
+import { touch } from './cockpit/tablet';
 import { COMMA, label, tr } from './core/lang';
 
 const $ = (id: string): any => document.getElementById(id),
@@ -148,6 +150,7 @@ export class Sim {
   arr: RunwayEnd;
   callsign: string;
   goalStand: Stand;
+  keeper: Keeper;
   route: any;
   taxi: any;
   tour: any[];
@@ -196,6 +199,7 @@ export class Sim {
       speech: true,
       guideVoice: true,
       hud: true,
+      headUp: true,
       names: false,
       planes: true,
       quality: 'auto',
@@ -271,6 +275,7 @@ export class Sim {
     this.sys = new Systems(this);
     this.traffic = new Traffic(this);
     this.ground = new Ground(this);
+    this.keeper = new Keeper(this);
     this.atc = new ATC(this);
     this.pilot = new Pilot(this);
     this.hud = new Hud(this);
@@ -846,6 +851,7 @@ export class Sim {
         this.arr = this.dep;
       }
       f.fuel = clamp(o.fuel ?? T.fuelMax * (T.small ? 0.7 : T.wide ? 0.22 : 0.28), 0, T.fuelMax);
+      this.keeper.begin(o.type, o.livery ?? 0, !o.challenge && !o.event && !o.lesson && !o.fail);
       f.payload = Math.min(o.payload ?? T.load ?? (T.maxLand - T.empty) * 0.5, T.maxTake - T.empty - f.fuel);
       this.callsign = o.callsign ?? ownCallsign(T);
       this.stand = this.goalStand = null;
@@ -966,6 +972,7 @@ export class Sim {
       this.challenge = o.challenge ?? null;
       this.job = o.job ?? null;
       this.lesson = o.lesson ? { l: o.lesson, i: 0, m: {} } : null;
+      if (o.lesson) this.set.headUp = true; // the lessons point at it
       this.target = null;
       this.advice.reset();
       this.drill.reset();
@@ -1444,6 +1451,12 @@ export class Sim {
       if (f.onGround) return this.note(tr('輪子撐著飛機的時候不能收起落架，離地以後再收'), false, 3000);
       c.gear = !c.gear;
       say(c.gear ? tr('放起落架') : tr('收起落架'));
+    } else if (k === 'gearAlt') {
+      if (T.fixedGear || f.onGround) return this.note(tr('重力放輪是起落架在空中放不下來時用的'), false, 3000);
+      if (f.gravity || f.gear > 0.95) return this.note(tr('起落架已經放下'), false, 2200);
+      c.gear = f.gravity = true;
+      this.sound.cue('gear');
+      say(tr('重力放輪：上鎖鬆開，輪子靠自己的重量放下'));
     } else if (k === 'flapsDown' || k === 'flapsUp') {
       if (T.heli) return this.note(tr('直升機沒有襟翼，升力由集體桿控制'), false, 2600);
       if (T.mil) return this.note(tr('襟翼跟著起落架自動收放，不用手動'), false, 2600);
@@ -1769,6 +1782,10 @@ export class Sim {
         this.set.names && k === 'names' ? 3200 : 1100,
       );
       if (k === 'names' && this.set.names && this.cams.view !== 'cockpit') this.view('cockpit');
+    } else if (k === 'headUp') {
+      this.set.headUp = this.set.headUp === false;
+      this.store();
+      this.note(this.set.headUp ? tr('抬頭顯示器開啟') : tr('抬頭顯示器關閉'), false, 1100);
     } else if (k === 'bigmap') this.bigMap.toggle();
     else if (k === 'hide') this.ui.hide();
     else if (k === 'photo') this.ui.photo();
@@ -1983,7 +2000,14 @@ export class Sim {
   hover(e: PointerEvent | WheelEvent) {
     const h = this.point(e.clientX, e.clientY),
       i = h?.item;
-    $('view').style.cursor = i ? (i.drag ? 'ns-resize' : 'pointer') : '';
+    const o = !i && this.cams.near && this.glass(e);
+    $('view').style.cursor = i
+      ? i.drag
+        ? 'ns-resize'
+        : 'pointer'
+      : o && o.s === this.cams.near.o && touch(o.s.cv, o.u, o.v)
+        ? 'pointer'
+        : '';
     this.ui.tip(i ? this.describe(h) : null, e.clientX, e.clientY);
   }
   describe(h) {
@@ -2007,9 +2031,9 @@ export class Sim {
       if (t < 0.05) continue;
       const x = a.x + d.x * t,
         y = a.y + d.y * t;
-      if (Math.abs(x) < s.w / 2 && Math.abs(y) < s.h / 2 && (!best || t < best.t)) best = { t, s };
+      if (Math.abs(x) < s.w / 2 && Math.abs(y) < s.h / 2 && (!best || t < best.t)) best = { t, s, u: x / s.w + 0.5, v: 0.5 - y / s.h };
     }
-    return best?.s ?? null;
+    return best;
   }
   /** Direction through a point of the picture, in the aircraft's axes. */
   ray(x: number, y: number) {
@@ -2023,7 +2047,12 @@ export class Sim {
     const i = h?.item;
     if (!i) {
       const o = !h?.lever && this.glass(e);
-      if (o) this.cams.lean(o);
+      if (!o) return;
+      const key = this.cams.near?.o === o.s && this.sys.displays && touch(o.s.cv, o.u, o.v);
+      if (!key) return this.cams.lean(o.s);
+      key.run(key.k);
+      this.sound.click();
+      this.pit.paint(o.s);
       return;
     }
     if (
@@ -2369,6 +2398,7 @@ export class Sim {
         this.replay.record(this, total);
         this.effects(dt);
         this.events(total);
+        this.keeper.update(total);
         this.atc.update(dt);
         this.watchAirport();
         if (this.rate > 1 && !this.f.onGround && this.f.agl < 150 && this.f.v[1] < 0) this.setRate(1);
@@ -2437,6 +2467,7 @@ export class Sim {
       d = rotate(f.q, [0, -0.06, 1]);
     u.uLampPos.value.set(f.p[0] + l[0] - eye.x, f.p[1] + l[1] - eye.y, f.p[2] + l[2] - eye.z);
     u.uLampDir.value.set(...d).normalize();
+    this.floodlight(eye);
     this.exhaust(f as Flight, eye, !cam.cabin && !cam.window);
     this.fall(eye, this.ui.replaying ? dt : this.delta / Math.max(1, this.rate), !!(cam.cabin || cam.window));
     this.listen = Math.hypot(eye.x - f.p[0], eye.y - f.p[1], eye.z - f.p[2]);
@@ -2476,6 +2507,26 @@ export class Sim {
     this.advice.update(dt);
     this.listen = hyp(cam.eye.x - f.p[0], cam.eye.y - f.p[1], cam.eye.z - f.p[2]);
     this.sound.update(this, this.mode === 'fly' && !this.paused && !this.ui.replaying, !!(cam.cabin || cam.window), !!cam.window);
+  }
+  /** The floodlight masts nearest to the camera, for the light they throw on the apron and on what stands there. */
+  floodlight(eye: THREE.Vector3) {
+    const u = this.terrain.u,
+      A = this.airport,
+      F: THREE.Vector4[] = u.uFlood.value;
+    F.forEach((q) => (q.w = 0));
+    if (!A?.floods?.length || u.uNight.value < 0.01) return;
+    const x = eye.x - A.d.c[0],
+      z = eye.z - A.d.c[1],
+      near = A.floods.map((q) => [hyp(q[0] - x, q[2] - z), q]).sort((a, b) => a[0] - b[0]),
+      last = Math.min(2200, near[F.length]?.[0] ?? 1e9);
+    F.forEach((v, i) => {
+      const [far, q] = near[i] ?? [];
+      // the farthest fade out before another takes their place
+      if (q && far < last) {
+        v.set(q[0] - x, q[1] - eye.y, q[2] - z, smooth(last, last * 0.75, far));
+        u.uFloodAim.value[i].set(Math.sin(q[3]), -Math.cos(q[3]));
+      }
+    });
   }
   /** Light of the afterburner on what is near it, and the shimmer of hot air behind a jet. */
   exhaust(f: Flight, eye: THREE.Vector3, outside: boolean) {
@@ -2549,12 +2600,55 @@ export class Sim {
   topped = -1;
   /** Traffic alert of the step before. */
   evading = 0;
+  /** A flock in the way: one engine swallows birds, and on a large aircraft a hydraulic line gives way soon after. */
+  birds() {
+    const f = this.f,
+      T = f.type,
+      s = this.sys;
+    if (f.onGround || f.agl < 5) return this.note(tr('離地以後才會遇到鳥擊'), false, 2600);
+    const live = f.engines.map((e, i) => i).filter((i) => f.engines[i].run),
+      i = live[Math.floor(Math.random() * live.length)] ?? 0,
+      pod = T.pods?.[i] ?? [0, 0, T.noseTip];
+    for (let k = 0; k < 26; k++) {
+      const q = rotate(f.q, [pod[0] + (Math.random() - 0.5) * 5, pod[1] + (Math.random() - 0.5) * 3, pod[2] + Math.random() * 6]);
+      this.puffs.add(
+        [f.p[0] + q[0], f.p[1] + q[1], f.p[2] + q[2]],
+        [f.v[0] * (0.4 + Math.random() * 0.4), Math.random() * 4 - 1, f.v[2] * (0.4 + Math.random() * 0.4)],
+        k % 3 ? 0.35 : 1.6,
+        k % 3 ? 0.4 : 5,
+        0.8 + Math.random() * 1.4,
+        0.6,
+        k % 3 ? 0.1 : 0.3,
+      );
+    }
+    this.sound.cue('birds');
+    this.sys.fail['engine' + (i + 1)] = true;
+    if (!T.small && !T.heli && f.n > 1) s.hurt = 25 + Math.random() * 20;
+    this.note(tr('鳥擊！飛機撞上鳥群'), true, 4000);
+  }
+  /** The next fault out of the blue. */
+  trouble() {
+    const f = this.f,
+      T = f.type,
+      air = !f.onGround,
+      L = T.prop
+        ? ['engine1']
+        : [
+            ...f.engines.flatMap((e, i) => ['engine' + (i + 1), 'fire' + (i + 1)]),
+            'hyd',
+            'elec',
+            ...(air ? ['birds'] : []),
+            ...(air && !T.fixedGear && f.gear < 0.05 ? ['gear'] : []),
+            ...(!T.small && !T.heli && f.altitude > 3600 ? ['press'] : []),
+          ],
+      open = L.filter((k) => !this.sys.fail[k]),
+      k = open[Math.floor(Math.random() * open.length)];
+    if (k === 'birds') this.birds();
+    else if (k) this.sys.fail[k] = true;
+  }
   events(dt: number) {
     if (this.surprise > 0 && (this.surprise -= dt / Math.max(1, this.rate)) <= 0) {
-      /* the fault asked for, in this flight only */ const L = (
-        this.f.type.prop ? ['engine1'] : [...this.f.engines.flatMap((e, i) => ['engine' + (i + 1), 'fire' + (i + 1)]), 'hyd', 'elec']
-      ).filter((k) => !this.sys.fail[k]);
-      if (L.length) this.sys.fail[L[Math.floor(Math.random() * L.length)]] = true;
+      /* the fault asked for, in this flight only */ this.trouble();
     }
     const f = this.f,
       c = f.controls,
@@ -2785,6 +2879,7 @@ export class Sim {
   }
   /** The report after landing, parking or crashing. */
   finish(crashed: boolean) {
+    if (crashed) this.keeper.lost();
     const f = this.f,
       e = this.scoreEnd;
     if (e && f.touch) this.score = grade(f, e);

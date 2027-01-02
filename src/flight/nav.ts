@@ -494,14 +494,17 @@ export function copilot(sim: Sim, dt: number) {
     if (kt > s.clean * 0.98) c.flaps = 0;
   }
   if (!ap.appr) {
-    const want = plan.target(f);
+    // with a hole in the cabin nobody stays up high: down to air that can be breathed, but never into the hills
+    const want = sys.fail.press && !T.small ? Math.max(Math.min(plan.target(f), 2900), plan.above ?? 0) : plan.target(f);
     ap.sel.alt = want;
     const gap = want - f.altitude,
       slope = f.gs * (plan.steep > 0.06 ? 0.062 : 0.045);
     ap.path = !plan.circle && plan.phase !== 'climb' && want < plan.cruise - 1 && gap < 60 && want > plan.floor();
     if (T.turbo && !['approach'].includes(plan.phase))
       sys.pwr = sys.pwr === 'TO' && f.agl < 460 && f.v[1] > 0 ? 'TO' : ap.vert === 'CLB' || gap > 90 ? 'CLB' : 'CRZ';
-    if (plan.steep > 0.06 && !T.prop && !T.heli && !T.turbo) c.spoilers = gap < -250 && c.flaps < 2 && f.agl > 600 ? 0.7 : 0;
+    if ((plan.steep > 0.06 || (sys.fail.press && !T.small)) && !T.prop && !T.heli && !T.turbo)
+      c.spoilers = gap < -250 && c.flaps < 2 && f.agl > 600 ? 0.7 : 0;
+    else if (!T.prop && !T.heli && !T.turbo && c.spoilers === 0.7) c.spoilers = 0;
     if (ap.path) {
       ap.vert = 'VS';
       ap.sel.vs = Math.min(0, clamp(gap * 0.05, -11, 9) - slope);
