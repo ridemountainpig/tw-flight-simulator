@@ -635,7 +635,9 @@ export class Traffic {
         : d.icao === 'RCKH'
           ? ['B737', 'A321', 'B787', 'A320']
           : ['A320', 'B737'];
-    const k = s.room < 21 ? ['A320', 'A321', 'B737'] : s.room < 33 ? wide.filter((t) => t !== 'A380') : wide;
+    // the wings have to end before the next stand begins
+    const fits = wide.filter((t) => TYPES[t].span / 2 <= s.room + 1.5),
+      k = s.room < 21 || !fits.length ? ['A320', 'A321', 'B737'] : fits;
     if (!s.jet && s.room > 16 && ['RCSS', 'RCTP', 'RCKH'].includes(d.icao) && rnd() < 0.28)
       return ['G650', 'CJ4', 'B350'][Math.floor(rnd() * 3)];
     if (!s.jet && d.icao !== 'RCTP') {
