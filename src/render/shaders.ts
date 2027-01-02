@@ -901,7 +901,7 @@ void main() { vec3 rel; gl_Position = project(position, rel); float want = aPuff
 export const puffFragment = /* glsl */ `
 precision highp float;
 in vec4 vA; uniform vec3 uPuff; out vec4 color;
-void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; /* thins out to nothing where it meets the ground, so that the ground does not cut it off in a line */ color = vec4(uPuff * vA.y, vA.x * pow(max(1.0 - length(q), 0.0), 1.4) * smoothstep(0.03, 0.6, vA.z - q.y * vA.w)); }`;
+void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; /* thins out to nothing where it meets the ground, so that the ground does not cut it off in a line */ /* a tone over 1.5 is fire, which glows by itself */ color = vec4(vA.y > 1.5 ? vec3(1.0, 0.36, 0.08) * vA.y : uPuff * vA.y, vA.x * pow(max(1.0 - length(q), 0.0), 1.4) * smoothstep(0.03, 0.6, vA.z - q.y * vA.w)); }`;
 /** Vapour trails: a strip that always faces the viewer, two threads near the engines that run together and spread out. */
 export const trailVertex = /* glsl */ `
 precision highp float;

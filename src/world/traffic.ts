@@ -93,21 +93,31 @@ export class Puffs {
     this.tone = { value: V(0.8, 0.8, 0.8) };
     this.mesh = new THREE.Points(
       g,
-      material(S.puffVertex, S.puffFragment, { ...terrain.u, uOrigin: { value: V() }, uPuff: this.tone }, OVER),
+      material(
+        S.puffVertex,
+        S.puffFragment,
+        { ...terrain.u, uOrigin: { value: V() }, uPuff: this.tone },
+        {
+          ...OVER,
+          // the alpha of the picture says how near a thing is: without it dark smoke would not show against the sky
+          blendSrcAlpha: THREE.OneFactor,
+          blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+        },
+      ),
     );
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 9e5;
     terrain.scene.add(this.mesh);
   }
-  add(p: Vec, v: number[], size: number, grow: number, life: number, dark: number, tone = 1) {
+  add(p: Vec, v: number[], size: number, grow: number, life: number, dark: number, tone = 1, drag = 1.5) {
     if (this.list.length >= this.max) this.list.shift();
-    this.list.push({ p: [...p], base: Math.min(p[1], this.t.ground(p[0], p[2])), v, size, grow, life, age: 0, dark, tone });
+    this.list.push({ p: [...p], base: Math.min(p[1], this.t.ground(p[0], p[2])), v, size, grow, life, age: 0, dark, tone, drag });
   }
   update(eye: THREE.Vector3, dt: number, wind: number[], day: { light: number[]; sky: number[]; below: number[] }) {
     this.list = this.list.filter((o) => (o.age += dt) < o.life);
     this.list.forEach((o, i) => {
       for (let k = 0; k < 3; k++) {
-        o.v[k] += (wind[k] - o.v[k]) * Math.min(1, dt * 1.5);
+        o.v[k] += (wind[k] - o.v[k]) * Math.min(1, dt * o.drag);
         o.p[k] += o.v[k] * dt;
       }
       this.pos.set([o.p[0] - eye.x, o.p[1] - eye.y, o.p[2] - eye.z], i * 3);
@@ -1843,6 +1853,9 @@ export class Traffic {
     this.alert = worst;
   }
 }
+
+/** Everyone else in the air or moving: the traffic, and the other fighter in a duel. */
+export const contacts = (sim): Plane[] => [...(sim.traffic?.list ?? []), ...[sim.mission?.foe, sim.arms?.foe].filter(Boolean)];
 
 /** The player's turnaround: tug, bridge, fuel, catering, bags, power and the marshaller. */
 export class Ground {

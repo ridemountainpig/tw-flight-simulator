@@ -729,6 +729,61 @@ label > span,
   padding: 13px 16px;
   z-index: 3;
 }
+/* Duel: what is drawn over the view, and the buttons in the card */
+#aim {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+#goal p + .row {
+  margin-top: 10px;
+}
+#aim[hidden],
+.bare #aim {
+  display: none;
+}
+/* Air combat on a touch screen: fire and flares take the place of the rudder */
+#arms {
+  position: fixed;
+  z-index: 3;
+  right: calc(var(--edge) + var(--w) + var(--gap));
+  bottom: var(--foot);
+  display: grid;
+  grid-template: repeat(2, var(--h)) / repeat(2, var(--w));
+  gap: var(--gap);
+}
+#arms[hidden],
+.nav #arms {
+  display: none;
+}
+#arms button {
+  touch-action: none;
+  padding: 0;
+  min-height: 0;
+  border-radius: 7px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff;
+  background: #b3261e;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+#arms button:nth-child(2) {
+  background: #9a5b00;
+}
+#arms button:nth-child(3) {
+  grid-column: 1 / -1;
+  background: #7a1f5c;
+}
+#arms button:active {
+  background: #eef1f3;
+  color: #101418;
+}
+.armed #pad :is([data-cell='rudL'], [data-cell='rudR'], [data-cell='flapUp'], [data-cell='flapDown']) {
+  visibility: hidden;
+}
 #goal h2 {
   color: var(--sign);
   font-size: 16px;

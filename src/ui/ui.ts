@@ -6,6 +6,9 @@ import { SKIES, WEATHER } from '../render/engine';
 import * as instrumentsMap from '../cockpit/instruments-map';
 import { VIEWS, quick } from '../render/cameras';
 import { RACES, PHOTOS, clock } from '../play/events';
+import { DUELS, type Duel } from '../play/duel';
+import { COMBATS } from '../play/combat';
+import { canArm } from '../play/armed';
 import { hangar } from '../play/hangar';
 import { CHALLENGES, LESSONS, LICENCES, licence, jobs, save, logbook } from '../play/play';
 import { faults } from '../play/faults';
@@ -576,9 +579,14 @@ export class UI {
     if (tab === 'event') {
       const r = save.get('races', {}),
         p = save.get('photos', {}),
+        d = save.get('duels', {}),
+        k = save.get('combats', {}),
         card = (e, n: string) =>
           `<button class="card" data-ui="event" data-v="${e.id}">${photo(e.type)}<b>${e.name}</b><small>${e.text}</small><span class="score">${n ?? ''}</span></button>`;
-      P.innerHTML = tr`<h3>穿環競速</h3>${RACES.map((e) => card(e, r[e.id] && clock(r[e.id]))).join('')}<p><small>依序穿過空中的圈，漏掉一個加 8 秒。</small></p><h3>地標攝影</h3>${PHOTOS.map((e) => card(e, p[e.id])).join('')}<p><small>滿分 100：構圖 40、距離 30、光線 20、能見度 10。</small></p>`;
+      P.innerHTML =
+        tr`<h3>穿環競速</h3>${RACES.map((e) => card(e, r[e.id] && clock(r[e.id]))).join('')}<p><small>依序穿過空中的圈，漏掉一個加 8 秒。</small></p><h3>地標攝影</h3>${PHOTOS.map((e) => card(e, p[e.id])).join('')}<p><small>滿分 100：構圖 40、距離 30、光線 20、能見度 10。</small></p>` +
+        tr`<h3>空戰</h3>${COMBATS.map((e) => card(e, k[e.id] && clock(k[e.id]))).join('')}<p><small>鎖定後發射飛彈，鎖定越久威力越大。靠近並對準時可以用機砲。熱焰彈能引開飛彈。先把對手機體打到 0% 就獲勝。</small></p>` +
+        tr`<h3>模擬對戰</h3>${DUELS.map((e) => card(e, d[e.id] && clock(d[e.id]))).join('')}<p><small>只練習鎖定，不發射任何武器。繞到對手後方保持鎖定 3 秒得一分，先得 3 分獲勝。</small></p>`;
     }
     if (tab === 'lesson') {
       const d = save.get('lessons', []),
@@ -973,7 +981,7 @@ export class UI {
     const r = $('radio'),
       s0 = this.sim,
       who = s0.atc.station,
-      W = { atc: who, me: this.sim.callsign, other: who, pilot: tr('其他航機'), ground: tr('地勤') };
+      W = { atc: who, me: this.sim.callsign, other: who, pilot: q.name ?? tr('其他航機'), ground: tr('地勤') };
     if (q.zh || this.open === 'atc') {
       r.hidden = false;
       r.innerHTML = tr`${W[q.who]}：${both(q)}`;
@@ -1116,6 +1124,9 @@ export class UI {
     else if (s.challenge) h = tr`<h2>${s.challenge.name}</h2><p>降落在 ${s.arr.name} 跑道，盡量輕、對準中線，並停在跑道上。</p>`;
     else if (s.job)
       h = `<h2>${s.job.name}</h2><p>${s.tour ? tr`依序飛越${s.tour.map((p) => (p.seen ? `<s>${p.name}</s>` : p.name)).join(COMMA)}，再回到${s.airport?.d.short ?? ''}降落並停好。` : tr`飛往${AIRPORTS.find((a) => a.icao === s.job.to).name} ${codes(s.job.to)}，降落並滑行到停機位。`}${s.job.limit ? (s.flightMinutes > s.job.limit ? tr('<br>已經超過準時的時間') : tr`<br>時限 <span class="n">${Math.ceil(s.job.limit - s.flightMinutes)}</span> 分鐘`) : ''}</p>`;
+    if (s.arms && !s.drill.on) h = s.arms.text();
+    else if (!h && !s.quiet && s.mode === 'fly' && canArm(s))
+      h = `<div class="row"><button data-ui="arms" data-v="">${tr('武裝')}</button></div>`;
     h = this.words(h);
     g.hidden = !h || s.mode !== 'fly';
     g.classList.toggle('teach', !!T && (s.drill.on || !s.mission));
@@ -1139,6 +1150,18 @@ export class UI {
     this.sim.pause(true);
     this.sheet(
       tr`<div class="grade">${grade}</div><h2>${m.e.name}</h2><dl><dt>飛行時間</dt><dd class="n">${clock(m.time)}</dd><dt>漏掉 ${m.missed} 個圈</dt><dd class="n">+${m.late}.0</dd><dt>成績</dt><dd class="n">${clock(t)}</dd><dt>目標</dt><dd class="n">${clock(m.e.par)}</dd>${old ? tr`<dt>先前最佳</dt><dd class="n">${clock(old)}</dd>` : ''}</dl><div class="row">${btn(tr('再飛一次'), 'again', '', 'class="main"')}${btn(tr('繼續飛'), 'resume')}${btn(tr('看重播'), 'film')}${btn(tr('回主選單'), 'home')}</div>`,
+    );
+  }
+  duelDone(m: Duel, who: number, t: number, fouls: number, old) {
+    this.sim.pause(true);
+    this.sheet(
+      tr`<h2>${who ? tr('這場對手獲勝') : tr('你贏了這場對戰')}</h2><dl><dt>比數</dt><dd class="n">${m.score[0]} : ${m.score[1]}</dd><dt>對戰時間</dt><dd class="n">${clock(t)}</dd><dt>距離太近</dt><dd class="n">${tr`${fouls} 次`}</dd>${old ? tr`<dt>最快獲勝</dt><dd class="n">${clock(who ? old : Math.min(old, t))}</dd>` : ''}</dl><div class="row">${btn(tr('再來一場'), 'duel', 'again', 'class="main"')}${btn(tr('繼續飛'), 'resume')}${btn(tr('看重播'), 'film')}${btn(tr('回主選單'), 'home')}</div>`,
+    );
+  }
+  combatDone(who: number, t: number, hits: number, left: number, old) {
+    this.sim.pause(true);
+    this.sheet(
+      tr`<h2>${who ? tr('你被擊落了') : tr('你擊落了對手')}</h2><dl><dt>空戰時間</dt><dd class="n">${clock(t)}</dd><dt>命中</dt><dd class="n">${tr`${hits} 次`}</dd><dt>剩餘機體</dt><dd class="n">${left}%</dd>${old ? tr`<dt>最快擊落</dt><dd class="n">${clock(who ? old : Math.min(old, t))}</dd>` : ''}</dl><div class="row">${btn(tr('再來一場'), 'duel', 'again', 'class="main"')}${btn(tr('繼續飛'), 'resume')}${btn(tr('看重播'), 'film')}${btn(tr('回主選單'), 'home')}</div>`,
     );
   }
   /** A fault dealt with to the end. */
@@ -1571,13 +1594,23 @@ export class UI {
         }),
       );
     }
+    if (a === 'arms') {
+      s.arm();
+      $('view').focus({ preventScroll: true });
+      return;
+    }
+    if (a === 'duel') {
+      (s.arms ?? (s.mission as Duel))?.act?.(v);
+      $('view').focus({ preventScroll: true });
+      return;
+    }
     if (a === 'event') {
-      const e = [...RACES, ...PHOTOS].find((q) => q.id === v);
+      const e = [...COMBATS, ...DUELS, ...RACES, ...PHOTOS].find((q) => q.id === v);
       return this.begin({
         type: e.type,
         from: e.from,
         start: 'air',
-        weather: 0,
+        weather: (e as any).weather ?? 0,
         wind: 3,
         from_: 40,
         hour: e.hour,
@@ -2153,7 +2186,7 @@ export class UI {
         !$('panel').matches(':active')
       )
         this.draw();
-      if (s.job) this.objective();
+      if (s.job || s.f.type.mil) this.objective();
       if (s.teacher) {
         const e = $('live'),
           t = s.teacher.step?.live?.(s) ?? '';

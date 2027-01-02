@@ -1,6 +1,7 @@
 // What the F-16V's glass shows: head-up display, the two multifunction displays, the big centre display and the data entry display.
 import { canvas, DEG, KT, FT, NM, clamp, wrap, angle } from '../core/core';
 import { AIRPORTS } from '../world/airport';
+import { contacts } from '../world/traffic';
 import type { Sim } from '../main';
 import type { Flight } from '../flight/physics';
 const G = '#46ff72',
@@ -369,7 +370,7 @@ export function plan(g: CanvasRenderingContext2D, sim: Sim, w: number, h: number
       a = b;
     });
   }
-  for (const q of sim.traffic?.list ?? []) {
+  for (const q of contacts(sim)) {
     if (q.onGround || !q.p) continue;
     const [x, y] = at(q.p[0], q.p[2]);
     if (x < 0 || x > w || y < 0 || y > h) continue;
@@ -655,7 +656,7 @@ const PAGES = {
     g.strokeStyle = G;
     g.strokeRect(66, 60, 380, 380);
     let n = 0;
-    for (const q of sim.traffic?.list ?? []) {
+    for (const q of contacts(sim)) {
       if (q.onGround || !q.p) continue;
       const dx = q.p[0] - f.p[0],
         dz = q.p[2] - f.p[2],
