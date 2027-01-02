@@ -33,6 +33,8 @@ export class Pilot {
   up: any;
   peek = 0;
   near: { left: number; o: Plane } = null;
+  /** A helicopter that has reached the ground at the end of its approach: it stays down, even when the first contact was only a brush. */
+  settled = false;
   constructor(sim: Sim) {
     this.sim = sim;
     this.full = false;
@@ -256,7 +258,7 @@ export class Pilot {
       !f.onGround &&
       f.agl < 12 &&
       f.gs < 60 &&
-      (['landed', 'taxiin'].includes(atc.state) || (f.type.heli && this.down && this.down === f.touch && f.gs < 12))
+      (['landed', 'taxiin'].includes(atc.state) || (f.type.heli && (this.settled || (this.down && this.down === f.touch)) && f.gs < 12))
     ) {
       if (f.type.heli) {
         f.guide = { climb: -1, spd: 0, bank: 0, side: 0, hdg: f.heading, own: true };
@@ -287,6 +289,7 @@ export class Pilot {
     }
     if (ap.on && ap.appr && f.gs > 24) return;
     if (ap.on && f.gs <= 24) {
+      if (f.type.heli && ap.vert === 'ROLL') this.settled = true;
       ap.off();
       ap.thr = false;
       c.throttle = 0;
@@ -409,7 +412,7 @@ export class Pilot {
       return;
     }
     if (atc.state === 'lineup') {
-      this.held = false;
+      this.held = this.settled = false;
       c.park = false;
       const e = s.dep,
         off = angle(e.h - f.heading),
@@ -481,7 +484,18 @@ export class Pilot {
     if (e && to) s.ap.firm = !s.traffic.turnOff(e, [f.p[0] + e.f.dx * far, f.p[2] + e.f.dz * far], to);
   }
   begin() {
-    Object.assign(this, { full: true, rest: false, held: false, rolling: false, asked: false, did: null, path: null, list: null, tr: 0 });
+    Object.assign(this, {
+      full: true,
+      rest: false,
+      held: false,
+      settled: false,
+      rolling: false,
+      asked: false,
+      did: null,
+      path: null,
+      list: null,
+      tr: 0,
+    });
     const s = this.sim;
     s.circuit();
     if (s.f.onGround && s.atc.onRunway && !['landed', 'taxiin'].includes(s.atc.state)) {
