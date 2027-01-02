@@ -584,7 +584,7 @@ export class UI {
           `<button class="card" data-ui="event" data-v="${e.id}">${photo(e.type)}<b>${e.name}</b><small>${e.text}</small><span class="score">${n ?? ''}</span></button>`;
       P.innerHTML =
         tr`<h3>穿環競速</h3>${RACES.map((e) => card(e, r[e.id] && clock(r[e.id]))).join('')}<p><small>依序穿過空中的圈，漏掉一個加 8 秒。</small></p><h3>地標攝影</h3>${PHOTOS.map((e) => card(e, p[e.id])).join('')}<p><small>滿分 100：構圖 40、距離 30、光線 20、能見度 10。</small></p>` +
-        tr`<h3>空戰</h3>${COMBATS.map((e) => card(e, k[e.id] && clock(k[e.id]))).join('')}<p><small>鎖定越久，開火的威力越大。熱焰彈能中斷對方的鎖定。先把對手機體打到 0% 就獲勝。</small></p>` +
+        tr`<h3>空戰</h3>${COMBATS.map((e) => card(e, k[e.id] && clock(k[e.id]))).join('')}<p><small>鎖定後發射飛彈，鎖定越久威力越大。靠近並對準時可以用機砲。熱焰彈能引開飛彈。先把對手機體打到 0% 就獲勝。</small></p>` +
         tr`<h3>模擬對戰</h3>${DUELS.map((e) => card(e, d[e.id] && clock(d[e.id]))).join('')}<p><small>只練習鎖定，不發射任何武器。繞到對手後方保持鎖定 3 秒得一分，先得 3 分獲勝。</small></p>`;
     }
     if (tab === 'lesson') {

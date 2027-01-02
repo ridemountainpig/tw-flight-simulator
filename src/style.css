@@ -750,9 +750,9 @@ label > span,
   position: fixed;
   z-index: 3;
   right: calc(var(--edge) + var(--w) + var(--gap));
-  bottom: calc(var(--foot) + var(--h) + var(--gap));
+  bottom: var(--foot);
   display: grid;
-  grid-template: var(--h) / repeat(2, var(--w));
+  grid-template: repeat(2, var(--h)) / repeat(2, var(--w));
   gap: var(--gap);
 }
 #arms[hidden],
@@ -770,14 +770,18 @@ label > span,
   background: #b3261e;
   border: 1px solid rgba(255, 255, 255, 0.4);
 }
-#arms button + button {
+#arms button:nth-child(2) {
   background: #9a5b00;
+}
+#arms button:nth-child(3) {
+  grid-column: 1 / -1;
+  background: #7a1f5c;
 }
 #arms button:active {
   background: #eef1f3;
   color: #101418;
 }
-.armed #pad :is([data-cell='rudL'], [data-cell='rudR']) {
+.armed #pad :is([data-cell='rudL'], [data-cell='rudR'], [data-cell='flapUp'], [data-cell='flapDown']) {
   visibility: hidden;
 }
 #goal h2 {

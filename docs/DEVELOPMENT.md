@@ -42,7 +42,7 @@ pnpm format      # 用 Prettier 整理格式
 | 天氣種類 | `src/render/engine.ts` 的 `WEATHER` |
 | 降落挑戰、單項練習、生涯等級 | `src/play/play.ts` |
 | 模擬對戰（鎖定、對手的飛法、無線電對話） | `src/play/duel.ts`、`src/play/rival.ts` |
-| 空戰（開火、機體、熱焰彈） | `src/play/combat.ts` |
+| 空戰（飛彈、機砲、機體、熱焰彈） | `src/play/combat.ts` |
 | 從零開始的教學 | `src/play/tutor.ts` |
 | 故障處理步驟 | `src/play/drills.ts` |
 | 自訂航點 | `src/ui/planner.ts`、`src/flight/waypoints.ts`、`src/flight/nav.ts` |
@@ -100,7 +100,7 @@ The map is cut into small tiles, and only those near the aircraft are downloaded
 | Kinds of weather | `WEATHER` in `src/render/engine.ts` |
 | Landing challenges, single lessons and career ranks | `src/play/play.ts` |
 | Practice duels: locking, how the other pilot flies, radio talk | `src/play/duel.ts`, `src/play/rival.ts` |
-| Air combat: shots, hull, flares | `src/play/combat.ts` |
+| Air combat: missiles, gun, hull, flares | `src/play/combat.ts` |
 | The lessons for beginners | `src/play/tutor.ts` |
 | Emergency procedures | `src/play/drills.ts` |
 | Waypoints chosen by the player | `src/ui/planner.ts`, `src/flight/waypoints.ts`, `src/flight/nav.ts` |
