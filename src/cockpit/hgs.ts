@@ -363,7 +363,7 @@ function symbols(lights: { sym?: number }) {
             d = Math.hypot(dx, dz);
           return see(angle(Math.atan2(dx, -dz) - f.heading), Math.atan2(r.elevation - eye[1] - (d * d) / 1.2742e7, d));
         },
-        c = [corner(0, -r.w / 2), corner(0, r.w / 2), corner(r.len, r.w / 2), corner(r.len, -r.w / 2)];
+        c = [corner(r.off, -r.w / 2), corner(r.off, r.w / 2), corner(r.len, r.w / 2), corner(r.len, -r.w / 2)];
       g.lineWidth = 2.4;
       if (c.every(Boolean)) {
         shape(...c.flat());

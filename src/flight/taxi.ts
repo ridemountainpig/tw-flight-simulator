@@ -494,6 +494,15 @@ function onward(d: AirportData, p: P2, b: number, far: number) {
   return out;
 }
 
+/** How far it can be pushed before any part of it comes too close to a building. Walls that are already near on the stand do not count. */
+function clearTo(D: Drive, walls: P2[][]) {
+  for (let s = 20; s < D.length + 3; s += 3) {
+    const at = Math.min(s, D.length);
+    if (gap(D.shape(at), walls) < 4) return at - 3;
+  }
+  return D.length;
+}
+
 export type Plan = { push: Drive; way: P2[]; path: number[]; cost: number; names: string[] };
 /** Every sensible way to be pushed off a stand and face the taxi route: straight back, then the tail swings along the taxiway, away from where the aircraft is going. */
 export function* pushes(d: AirportData, s: Stand, T: AircraftType, end: RunwayEnd): Generator<any, Plan[]> {
@@ -503,7 +512,10 @@ export function* pushes(d: AirportData, s: Stand, T: AircraftType, end: RunwayEn
     from: Pose = { x: M[0], z: M[1], h: s.f.h, steer: 0 },
     to = d.start(end),
     out: Plan[] = [],
-    want = clamp(L * 1.45, 16, 46);
+    want = clamp(L * 1.45, 16, 46),
+    walls = (d.solid ?? [])
+      .filter((t) => t.some((p) => hyp(p[0] - s.p[0], p[1] - s.p[1]) < 250))
+      .flatMap((t) => t.map((p, i) => [p, t[(i + 1) % t.length]]));
   let X = behind(d, s)
     .slice(0, 5)
     .map((q) => ({ ...q, via: null as P2 }));
@@ -529,29 +541,45 @@ export function* pushes(d: AirportData, s: Stand, T: AircraftType, end: RunwayEn
       yield;
       if (!path || path.length < 2) continue;
       const back = onward(d, q.p, tail, want + L + 30),
-        pts = tidy([M, ...(q.via ? [q.via] : []), q.p, ...back]);
-      const lead = q.via ? 99 : q.far + m,
+        lead = q.via ? 99 : q.far + m,
         r = Math.min(want, lead * 0.96);
       if (r < L * 0.8) continue;
-      const full = new Line(pts, r),
-        stop = lead + r * 0.62 + 7;
-      const cut = new Line([M], 1);
-      cut.p = [];
-      cut.s = [];
-      for (let i = 0; i < full.p.length && full.s[i] <= Math.min(full.length, stop + (q.via ? 20 : 0)); i++) {
-        cut.p.push(full.p[i]);
-        cut.s.push(full.s[i]);
+      let push: Drive = null,
+        cut: Line = null;
+      // points of the taxiway inside the turn make it tighter: they are left out when it gets too sharp for the nose wheel
+      for (const line of [back, back.filter((p, i) => i === back.length - 1 || hyp(p[0] - q.p[0], p[1] - q.p[1]) > want)]) {
+        const full = new Line(tidy([M, ...(q.via ? [q.via] : []), q.p, ...line]), r),
+          stop = lead + r * 0.62 + 7;
+        cut = new Line([M], 1);
+        cut.p = [];
+        cut.s = [];
+        for (let i = 0; i < full.p.length && full.s[i] <= Math.min(full.length, stop + (q.via ? 20 : 0)); i++) {
+          cut.p.push(full.p[i]);
+          cut.s.push(full.s[i]);
+        }
+        cut.length = cut.s[cut.s.length - 1];
+        if (cut.p.length < 6) continue;
+        push = Drive.push(T, from, cut);
+        if (push.worst <= 68 * DEG) break;
       }
-      cut.length = cut.s[cut.s.length - 1];
-      if (cut.p.length < 6) continue;
-      const push = Drive.push(T, from, cut);
-      if (push.worst > 68 * DEG) continue;
+      if (!push || push.worst > 68 * DEG) continue;
+      const room = clearTo(push, walls);
+      if (room < push.length) {
+        // the tail would reach a building: the tug stops earlier, as long as most of the turn is done
+        const n = cut.s.findIndex((v) => v > room);
+        if (n < 6) continue;
+        cut.p.length = cut.s.length = n;
+        cut.length = cut.s[n - 1];
+        push = Drive.push(T, from, cut);
+        if (Math.abs(angle(Math.atan2(g[0], -g[1]) - push.at(push.length).h)) > 60 * DEG) continue;
+      }
       const e = push.at(push.length),
         N = push.nose(push.length),
         h = [Math.sin(e.h), -Math.cos(e.h)],
         line = path.map((i: number) => d.nodes[i].p as P2),
         way = [q.p, ...line].filter((p, i) => i > 6 || (p[0] - N[0]) * h[0] + (p[1] - N[1]) * h[1] > 4);
-      if (way.length < 2) continue;
+      // a way that begins behind the aircraft cannot be taken from here
+      if (way.length < 2 || (way[0][0] - N[0]) * h[0] + (way[0][1] - N[1]) * h[1] < 0) continue;
       out.push({ push, way, path, cost: (path as any).cost + q.far * 4, names: d.names(path) });
     }
   }

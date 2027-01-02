@@ -324,14 +324,14 @@ export class Sky {
       q.dist = q.join ? Math.max(a, 100) + Math.abs(b) * 0.3 : l + 17000;
       to = q.join ? end.h - clamp(b / 2600, -1, 1) * 48 * DEG : Math.atan2(J[0] - q.p[0], -(J[1] - q.p[2]));
       const floor = -T.groundY - T.give;
-      want = Math.min(q.want, end.elevation + floor + (q.dist + 330) * GLIDE);
+      want = Math.min(q.want, end.elevation + floor + (q.dist + end.aim) * GLIDE);
       sink = 14;
       if (q.join && Math.abs(b) < 60 && off < 2.5 * DEG && a > 4000) {
         q.sky = false;
         q.state = 'final';
         q.dist = a;
         q.side = b;
-        q.high = q.p[1] - (end.elevation + floor + (a + 330) * GLIDE);
+        q.high = q.p[1] - (end.elevation + floor + (a + end.aim) * GLIDE);
         q.lights.landing = true;
         return;
       }

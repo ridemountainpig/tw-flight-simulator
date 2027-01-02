@@ -2587,6 +2587,7 @@
 "偏 {0} 公尺":"{0} m off",
 "著陸點":"Touchdown point",
 "跑道頭後 {0} 公尺":"{0} m past the threshold",
+"跑道頭前 {0} 公尺":"{0} m short of the threshold",
 "姿態":"Attitude",
 "坡度 {0}°":"Bank {0}°",
 "著地":"Touchdown",

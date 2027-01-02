@@ -167,16 +167,21 @@ export function grade(f: Flight, end) {
   const t = f.touch,
     dx = t.x - end.x,
     dz = t.z - end.z,
-    along = dx * end.f.dx + dz * end.f.dz,
+    along = dx * end.f.dx + dz * end.f.dz - end.off /* from the landing threshold */,
     off = Math.abs(-dx * end.f.dz + dz * end.f.dx),
-    on = off < end.w / 2 && along > -20 && along < end.len,
+    on = off < end.w / 2 && along > -20 - end.off && along < end.len - end.off,
     ideal = f.type.heli ? clamp(along, 60, 900) : f.type.prop ? 220 : 400,
     stop = (f.p[0] - end.x) * end.f.dx + (f.p[2] - end.z) * end.f.dz,
     best = f.type.prop || f.type.heli ? 60 : 130;
   const parts = [
     [tr('著陸率'), clamp(1.12 - Math.max(0, t.fpm - best) / (f.type.prop ? 420 : 560), 0, 1), 35, tr`${t.fpm} 呎／分`],
     [tr('對準中線'), clamp(1.05 - off / 14, 0, 1), 25, tr`偏 ${off.toFixed(1)} 公尺`],
-    [tr('著陸點'), clamp(1.1 - Math.abs(along - ideal) / 650, 0, 1), 20, tr`跑道頭後 ${Math.round(along)} 公尺`],
+    [
+      tr('著陸點'),
+      clamp(1.1 - Math.abs(along - ideal) / 650, 0, 1),
+      20,
+      along < 0 ? tr`跑道頭前 ${Math.round(-along)} 公尺` : tr`跑道頭後 ${Math.round(along)} 公尺`,
+    ],
     [
       tr('姿態'),
       clamp(1.1 - Math.abs(t.bank) / DEG / 7 - Math.abs(t.drift ?? 0) / DEG / 14 - (f.scraped ? 1 : 0), 0, 1),

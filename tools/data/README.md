@@ -22,6 +22,8 @@
 | 7 | `apt.py` | 產生停機位、機場道路與航廈 |
 | 8 | `repack.py` | 移除和航廈重疊的建築後重新打包 |
 | 9 | `facilities.py`、`place_facilities.py` | 把塔台、機棚等設施加進機場檔 |
+| 10 | `stands.py packs資料夾 osm資料夾` | 把停機位移到地面真正畫的停機線上，並移除停機坪上不存在的小建築。`osm/` 放 Overpass API 的機場資料，查詢寫在程式開頭 |
+| 11 | `runways.py <packs 資料夾>` | 補足桃園 05R/23L 的鋪面長度，並加上桃園與高雄內移的降落跑道頭 |
 
 `ov.py` 裡的 `REL` 是 Overture 的版本。舊版本會下架，重跑時請改成現行版本。
 
@@ -62,6 +64,8 @@ Prepare first:
 | 7 | `apt.py` | Makes stands, airport roads and terminals |
 | 8 | `repack.py` | Removes buildings that overlap terminals and packs again |
 | 9 | `facilities.py`, `place_facilities.py` | Adds towers, hangars and other facilities to the airport files |
+| 10 | `stands.py <packs folder> <osm folder>` | Moves the stands onto the lines really painted on the ground and removes huts on aprons that do not exist. `osm/` holds airport data from the Overpass API; the query is at the top of the program |
+| 11 | `runways.py <packs folder>` | Completes the pavement of Taoyuan 05R/23L and adds the displaced landing thresholds of Taoyuan and Kaohsiung |
 
 `REL` in `ov.py` is the Overture release. Old releases are taken down, so change it to a current one before running.
 
