@@ -1053,7 +1053,7 @@ export class Sim {
   }
   /** Why the waypoints cannot be changed now, or nothing when they can. */
   get fixedRoute(): string {
-    if (this.lesson || this.challenge || this.mission || this.job || this.drill.on) return tr('這個活動的航路是固定的');
+    if (this.lesson || this.challenge || this.mission || this.job || this.drill.trouble) return tr('這個活動的航路是固定的');
     if (['landed', 'taxiin'].includes(this.atc.state)) return tr('已經降落，不能再改航點');
     if (!this.f.onGround && (this.plan?.phase === 'approach' || this.ap.appr)) return tr('已經開始進場，不能再改航點');
     return '';
@@ -1100,7 +1100,11 @@ export class Sim {
   }
   /** Whether the automatic crew can take over: a flight without a destination is flown once round the airport. */
   get flyable() {
-    return !!(this.plan || this.arr || (this.airport && this.dep && !this.lesson && !this.mission && !this.challenge && !this.drill.on));
+    return !!(
+      this.plan ||
+      this.arr ||
+      (this.airport && this.dep && !this.lesson && !this.mission && !this.challenge && !this.drill.trouble)
+    );
   }
   /** A local flight has no plan of its own: once round, back to the runway it left from, or from the air to the one in use. */
   circuit() {
@@ -2799,7 +2803,7 @@ export class Sim {
         jet &&
         !T.small &&
         near &&
-        !this.drill.on &&
+        !this.drill.trouble &&
         f.gear > 0.9 &&
         c.flaps < T.flapName.length - 2 &&
         agl < 245 &&
@@ -2859,17 +2863,23 @@ export class Sim {
       this.lesson ||
       this.mission ||
       this.challenge ||
-      this.drill.on ||
+      (this.drill.on && !this.drill.led) ||
       !(this.job || this.plan) ||
       !d ||
       d.onRunway(f.p[0], f.p[2])
     )
       return false;
-    const off = (s: Stand) => hyp(s.p[0] - f.p[0], s.p[1] - f.p[2]),
-      near = f.type.noseTip + 6,
-      down = f.type.heli ? c.throttle < 0.1 : c.throttle < 0.06;
+    return (f.type.heli ? c.throttle < 0.1 : c.throttle < 0.06) && this.atStand();
+  }
+  /** Stopped at the stand it was sent to, or at any other with the brake set. */
+  atStand() {
+    const f = this.f,
+      off = (s: Stand) => hyp(s.p[0] - f.p[0], s.p[1] - f.p[2]),
+      near = f.type.noseTip + 6;
     return (
-      down && ((!!this.goalStand && off(this.goalStand) < near) || ((c.park || !!f.type.skids) && d.stands.some((s) => off(s) < near + 25)))
+      f.gs < 0.5 &&
+      ((!!this.goalStand && off(this.goalStand) < near) ||
+        ((f.controls.park || !!f.type.skids) && !!this.airport?.d.stands.some((s) => off(s) < near + 25)))
     );
   }
   arrived() {
